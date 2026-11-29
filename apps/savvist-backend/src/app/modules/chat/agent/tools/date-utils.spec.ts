@@ -1,9 +1,11 @@
 import {
   daysInMonth,
   computeNextDueDate,
+  computePreviousDueDate,
   computeExpenseDueDateInfo,
   daysBetween,
   addDays,
+  subDays,
   getOrdinalSuffix,
   formatOrdinal,
 } from './date-utils';
@@ -84,6 +86,28 @@ describe('date-utils', () => {
     });
   });
 
+  describe('computePreviousDueDate', () => {
+    it('computes previous due date in the current month when today is after the day', () => {
+      const prev = computePreviousDueDate(5, [], '2026-11-09');
+      expect(prev).toBe('2026-11-05');
+    });
+
+    it('returns today if expense is due today', () => {
+      const prev = computePreviousDueDate(9, [], '2026-11-09');
+      expect(prev).toBe('2026-11-09');
+    });
+
+    it('rolls back to previous month if today is before the day of the current month', () => {
+      const prev = computePreviousDueDate(15, [], '2026-11-09');
+      expect(prev).toBe('2026-10-15');
+    });
+
+    it('respects restricted months array', () => {
+      const prev = computePreviousDueDate(15, [3, 9], '2026-11-09');
+      expect(prev).toBe('2026-09-15');
+    });
+  });
+
   describe('computeExpenseDueDateInfo', () => {
     it('computes nextDueDate and daysUntilDue properly', () => {
       // Condo rent: day 1, today is 2026-11-09 -> nextDueDate: 2026-12-01, daysUntilDue: 22
@@ -109,6 +133,11 @@ describe('date-utils', () => {
     it('adds days to date', () => {
       expect(addDays('2026-11-09', 5)).toBe('2026-11-14');
       expect(addDays('2026-11-30', 1)).toBe('2026-12-01');
+    });
+
+    it('subtracts days from date', () => {
+      expect(subDays('2026-11-09', 5)).toBe('2026-11-04');
+      expect(subDays('2026-12-01', 1)).toBe('2026-11-30');
     });
   });
 });

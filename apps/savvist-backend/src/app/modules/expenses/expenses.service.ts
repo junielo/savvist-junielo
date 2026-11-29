@@ -8,6 +8,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { TransactionService } from '../../database/transaction.service';
 import { RecordLogsService } from '../record-logs/record-logs.service';
+import { RecordLog, RecordLogDocument } from '../record-logs/schemas/record-log.schema';
+import { UsersService } from '../users/users.service';
+import { todayIn, isValidTimeZone } from '../chat/agent/graph/turn-context';
+import { computeNextDueDate, computePreviousDueDate, subDays } from '../chat/agent/tools/date-utils';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { UpdateExpenseDto } from './dto/update-expense.dto';
 import { Expense, ExpenseDocument } from './schemas/expense.schema';
@@ -27,6 +31,9 @@ export class ExpensesService {
   constructor(
     @InjectModel(Expense.name)
     private readonly expenseModel: Model<ExpenseDocument>,
+    @InjectModel(RecordLog.name)
+    private readonly recordLogModel: Model<RecordLogDocument>,
+    private readonly usersService: UsersService,
     private readonly transactionService: TransactionService,
     private readonly recordLogsService: RecordLogsService,
   ) {}
@@ -248,5 +255,73 @@ export class ExpensesService {
 
     const total = result.length > 0 ? result[0].total : 0;
     return { total };
+  }
+
+  async getPendingPayables(userId: Types.ObjectId) {
+    const [expenses, user] = await Promise.all([
+      this.expenseModel.find({ userId }).lean(),
+      this.usersService.findById(userId).catch(() => null),
+    ]);
+
+    const tz = user?.timeZone && isValidTimeZone(user.timeZone) ? user.timeZone : 'Asia/Manila';
+    const today = todayIn(tz, new Date());
+
+    const pendingPayables: any[] = [];
+
+    for (const expense of expenses) {
+      // Step 3: Incoming check
+      const nextDueDate = computeNextDueDate(expense.dayOfMonth, expense.months, today);
+      if (nextDueDate) {
+        const incomingWindowStart = subDays(nextDueDate, 7);
+        if (today >= incomingWindowStart && today <= nextDueDate) {
+          pendingPayables.push({
+            ...expense,
+            status: 'incoming',
+            dueDate: nextDueDate,
+          });
+          continue;
+        }
+      }
+
+      // Step 4: Paid check (check recordLogs table in previous due date window)
+      const previousDueDate = computePreviousDueDate(expense.dayOfMonth, expense.months, today);
+      if (previousDueDate) {
+        const pastDueWindowStart = subDays(previousDueDate, 7);
+        const logInWindow = await this.recordLogModel.findOne({
+          userId,
+          sourceCollection: 'expenses',
+          sourceId: expense._id,
+          date: {
+            $gte: new Date(`${pastDueWindowStart}T00:00:00.000Z`),
+            $lte: new Date(`${today}T23:59:59.999Z`),
+          },
+        });
+
+        if (logInWindow) {
+          // Tag as paid (skip from pending payables)
+          continue;
+        }
+      }
+
+      // Step 5: Past due vs Disregard check (check if expense exists in recordLogs at all)
+      const existsInLogs = await this.recordLogModel.exists({
+        userId,
+        sourceCollection: 'expenses',
+        sourceId: expense._id,
+      });
+
+      if (existsInLogs && previousDueDate) {
+        pendingPayables.push({
+          ...expense,
+          status: 'past_due',
+          dueDate: previousDueDate,
+        });
+      } else {
+        // Disregard
+        continue;
+      }
+    }
+
+    return pendingPayables;
   }
 }

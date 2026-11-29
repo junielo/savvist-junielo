@@ -17,6 +17,9 @@ describe('DashboardPage', () => {
     trend: ReturnType<typeof signal>;
     isLoadingTrend: ReturnType<typeof signal>;
     trendError: ReturnType<typeof signal>;
+    pendingPayables: ReturnType<typeof signal>;
+    isLoadingPendingPayables: ReturnType<typeof signal>;
+    pendingPayablesError: ReturnType<typeof signal>;
     reload: ReturnType<typeof vi.fn>;
   };
 
@@ -49,6 +52,19 @@ describe('DashboardPage', () => {
       trend: signal([]),
       isLoadingTrend: signal(false),
       trendError: signal(null),
+      pendingPayables: signal([
+        {
+          id: 'pay1',
+          userId: '1',
+          name: 'Electricity Bill',
+          amount: 2500,
+          dayOfMonth: 15,
+          status: 'incoming' as const,
+          dueDate: '2026-11-15',
+        },
+      ]),
+      isLoadingPendingPayables: signal(false),
+      pendingPayablesError: signal(null),
       reload: vi.fn(),
     };
 
@@ -82,5 +98,19 @@ describe('DashboardPage', () => {
     const gauges = compiled.querySelectorAll('app-apex-gauge-label');
     expect(cards.length).toBe(3);
     expect(gauges.length).toBe(2);
+  });
+
+  it('should render pending payables list and Done buttons', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const sectionTitle = compiled.querySelector('.pending-payables-section h2');
+    expect(sectionTitle?.textContent).toContain('Pending Payables');
+
+    const payableItem = compiled.querySelector('.payable-item');
+    expect(payableItem).toBeTruthy();
+    expect(payableItem?.textContent).toContain('Electricity Bill');
+
+    const doneBtn = compiled.querySelector('.done-btn');
+    expect(doneBtn).toBeTruthy();
+    expect(doneBtn?.textContent?.trim()).toBe('Done');
   });
 });

@@ -28,6 +28,8 @@ describe('DashboardService', () => {
     trendReqs.forEach((req) => req.flush([]));
     const allowanceReqs = httpMock.match('/api/daily-metrics/allowance');
     allowanceReqs.forEach((req) => req.flush(null));
+    const pendingPayablesReqs = httpMock.match('/api/expenses/pending-payables');
+    pendingPayablesReqs.forEach((req) => req.flush([]));
   });
 
   afterEach(() => {

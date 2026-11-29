@@ -33,6 +33,10 @@ export function addDays(date: string, n: number): string {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+export function subDays(date: string, n: number): string {
+  return addDays(date, -n);
+}
+
 /** Returns the number of calendar days in a given year and month (1 = Jan ... 12 = Dec). */
 export function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -75,21 +79,63 @@ export function computeNextDueDate(
   return null;
 }
 
+/**
+ * Computes the previous calendar date (YYYY-MM-DD) for a recurring expense on or before `today`.
+ * Handles month-end clamping (e.g. day 31 in April clamps to 30; in Feb clamps to 28/29).
+ * If `months` is provided and non-empty, only those month numbers (1-12) are eligible.
+ */
+export function computePreviousDueDate(
+  dayOfMonth: number,
+  months: number[] = [],
+  today: string = todayIn('UTC'),
+): string | null {
+  if (dayOfMonth < 1 || dayOfMonth > 31) return null;
+
+  const [currYear, currMonth] = today.split('-').map(Number);
+  if (!currYear || !currMonth) return null;
+
+  // Search backward up to 24 months (two complete annual cycles)
+  for (let offset = 0; offset >= -24; offset--) {
+    let year = currYear;
+    let month = currMonth + offset;
+    while (month < 1) {
+      month += 12;
+      year -= 1;
+    }
+
+    if (months && months.length > 0 && !months.includes(month)) {
+      continue;
+    }
+
+    const maxDay = daysInMonth(year, month);
+    const day = Math.min(dayOfMonth, maxDay);
+    const iso = toIso(year, month, day);
+
+    if (iso && iso <= today) {
+      return iso;
+    }
+  }
+
+  return null;
+}
+
 export interface DueDateInfo {
   nextDueDate: string | null;
   daysUntilDue: number | null;
+  previousDueDate?: string | null;
 }
 
 /**
- * Returns nextDueDate and daysUntilDue computed relative to `today`.
+ * Returns nextDueDate, daysUntilDue, and previousDueDate computed relative to `today`.
  */
 export function computeExpenseDueDateInfo(
   expense: { dayOfMonth: number; months?: number[] },
   today: string,
 ): DueDateInfo {
   const nextDueDate = computeNextDueDate(expense.dayOfMonth, expense.months, today);
+  const previousDueDate = computePreviousDueDate(expense.dayOfMonth, expense.months, today);
   const daysUntilDue = nextDueDate ? daysBetween(today, nextDueDate) : null;
-  return { nextDueDate, daysUntilDue };
+  return { nextDueDate, daysUntilDue, previousDueDate };
 }
 
 const MONTHS = [

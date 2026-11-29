@@ -31,6 +31,32 @@ export interface TodaysAllowanceResult {
   day: string;
 }
 
+export interface PendingPayableDto {
+  _id: string;
+  userId: string;
+  name: string;
+  amount: number;
+  dayOfMonth: number;
+  months?: number[];
+  status: 'incoming' | 'past_due';
+  dueDate: string;
+  createdAt?: string | Date;
+  updatedAt?: string | Date;
+}
+
+export interface PendingPayableModel {
+  id: string;
+  userId: string;
+  name: string;
+  amount: number;
+  dayOfMonth: number;
+  months?: number[];
+  status: 'incoming' | 'past_due';
+  dueDate: string;
+  createdAt?: string | Date;
+  updatedAt?: string | Date;
+}
+
 export const toDailyMetricModel = (dto: DailyMetricDto): DailyMetricModel => ({
   id: dto._id,
   userId: dto.userId,
@@ -39,6 +65,19 @@ export const toDailyMetricModel = (dto: DailyMetricDto): DailyMetricModel => ({
   actualCash: dto.actualCash,
   health: dto.health,
   growth: dto.growth,
+  createdAt: dto.createdAt,
+  updatedAt: dto.updatedAt,
+});
+
+export const toPendingPayableModel = (dto: PendingPayableDto): PendingPayableModel => ({
+  id: dto._id,
+  userId: dto.userId,
+  name: dto.name,
+  amount: dto.amount,
+  dayOfMonth: dto.dayOfMonth,
+  months: dto.months,
+  status: dto.status,
+  dueDate: dto.dueDate,
   createdAt: dto.createdAt,
   updatedAt: dto.updatedAt,
 });
@@ -64,6 +103,12 @@ export class DashboardService {
     defaultValue: null,
   });
 
+  // Pending payables resource
+  private readonly pendingPayablesResource = httpResource<PendingPayableModel[]>(() => '/api/expenses/pending-payables', {
+    defaultValue: [],
+    parse: (raw) => (raw as PendingPayableDto[]).map(toPendingPayableModel),
+  });
+
   readonly summary = this.summaryResource.value;
   readonly isLoadingSummary = this.summaryResource.isLoading;
   readonly summaryError = this.summaryResource.error;
@@ -74,10 +119,15 @@ export class DashboardService {
 
   readonly todaysAllowance = this.allowanceResource.value;
 
+  readonly pendingPayables = this.pendingPayablesResource.value;
+  readonly isLoadingPendingPayables = this.pendingPayablesResource.isLoading;
+  readonly pendingPayablesError = this.pendingPayablesResource.error;
+
   reload(): void {
     this.summaryResource.reload();
     this.trendResource.reload();
     this.allowanceResource.reload();
+    this.pendingPayablesResource.reload();
   }
 
   async getTodaysAllowance(day?: string): Promise<TodaysAllowanceResult> {
@@ -102,6 +152,11 @@ export class DashboardService {
     }
     const raw = await firstValueFrom(this.http.get<DailyMetricDto[]>('/api/dashboard/trend', { params }));
     return raw.map(toDailyMetricModel);
+  }
+
+  async getPendingPayables(): Promise<PendingPayableModel[]> {
+    const raw = await firstValueFrom(this.http.get<PendingPayableDto[]>('/api/expenses/pending-payables'));
+    return raw.map(toPendingPayableModel);
   }
 
   async computeAndSaveForDay(day: string): Promise<DailyMetricModel> {

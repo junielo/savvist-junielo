@@ -47,4 +47,43 @@
       />
     </div>
   </div>
-</div>
+
+  <!-- Row 3: Pending Payables List Section -->
+  <div class="pending-payables-section">
+    <div class="section-header">
+      <h2>Pending Payables</h2>
+    </div>
+
+    @if (pendingPayablesError()) {
+      <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
+        Failed to load pending payables.
+      </div>
+    }
+
+    <div class="payables-card">
+      @if (isLoadingPendingPayables()) {
+        <div class="loading-state">Loading pending payables...</div>
+      } @else if (pendingPayables().length === 0) {
+        <div class="empty-state">No pending payables.</div>
+      } @else {
+        <ul class="payables-list">
+          @for (payable of pendingPayables(); track payable.id) {
+            <li class="payable-item">
+              <div class="payable-info">
+                <span class="payable-name">{{ payable.name }}</span>
+                <span class="payable-details">
+                  Due: {{ formatDate(payable.dueDate) }} <span class="days-remaining">{{ getDaysRemaining(payable.dueDate) }}</span> | Amount: {{ payable.amount | currency:'PHP':'symbol' }}
+                  <span class="status-badge" [class.past-due]="payable.status === 'past_due'">
+                    {{ payable.status === 'past_due' ? 'Past Due' : 'Incoming' }}
+                  </span>
+                </span>
+              </div>
+              <div class="payable-action">
+                <button type="button" class="done-btn" (click)="onMarkDone(payable.id)">Done</button>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  </div>

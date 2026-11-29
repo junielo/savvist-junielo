@@ -5,12 +5,16 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
 import { TransactionService } from '../../database/transaction.service';
 import { RecordLogsService } from '../record-logs/record-logs.service';
+import { RecordLog } from '../record-logs/schemas/record-log.schema';
+import { UsersService } from '../users/users.service';
 import { ExpensesService } from './expenses.service';
 import { Expense } from './schemas/expense.schema';
 
 describe('ExpensesService', () => {
   let service: ExpensesService;
   let mockExpenseModel: any;
+  let mockRecordLogModel: any;
+  let mockUsersService: any;
   let mockTransactionService: any;
   let mockRecordLogsService: any;
 
@@ -30,6 +34,15 @@ describe('ExpensesService', () => {
     mockExpenseModel.findOneAndDelete = jest.fn();
     mockExpenseModel.aggregate = jest.fn();
 
+    mockRecordLogModel = {
+      exists: jest.fn(),
+      findOne: jest.fn(),
+    };
+
+    mockUsersService = {
+      findById: jest.fn().mockResolvedValue({ _id: userId, timeZone: 'Asia/Manila' }),
+    };
+
     mockTransactionService = {
       run: jest.fn((work) => work({} as any)),
     };
@@ -44,6 +57,14 @@ describe('ExpensesService', () => {
         {
           provide: getModelToken(Expense.name),
           useValue: mockExpenseModel,
+        },
+        {
+          provide: getModelToken(RecordLog.name),
+          useValue: mockRecordLogModel,
+        },
+        {
+          provide: UsersService,
+          useValue: mockUsersService,
         },
         {
           provide: TransactionService,

@@ -40,6 +40,11 @@ export class ExpensesController {
     return this.expensesService.findAll(user._id);
   }
 
+  @Get('pending-payables')
+  getPendingPayables(@CurrentUser() user: UserDocument) {
+    return this.expensesService.getPendingPayables(user._id);
+  }
+
   @Get('total')
   getTotal(
     @CurrentUser() user: UserDocument,
