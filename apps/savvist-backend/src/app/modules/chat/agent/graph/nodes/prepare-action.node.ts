@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { AIMessage } from '@langchain/core/messages';
 import { Types } from 'mongoose';
 import { AgentStateType } from '../agent.state';
@@ -461,6 +462,37 @@ export function prepareActionNodeFactory(deps: PrepareActionDeps = {}) {
         args: {
           item1Name: item1,
           item2Name: item2,
+        },
+        description,
+        confirmedReplace: false,
+        conflict: null,
+        resolution: null,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + expiryMs).toISOString(),
+      };
+
+      return {
+        pending_action: pendingAction,
+        awaiting_clarification: null,
+        ...(state.queued_queries ? { queued_queries: state.queued_queries } : {}),
+        messages: [new AIMessage(description)],
+      };
+    }
+
+    if (intent === 'manage_account_entry') {
+      const entry = slots?.accountEntry ?? {
+        name: slots?.accountName ?? 'New Account',
+        type: slots?.accountType ?? 'savings',
+      };
+      const description = `Would you like to add the account "${entry.name}" (${entry.type ?? 'savings'})? Reply "yes" to confirm or "no" to cancel.`;
+
+      const pendingAction: PendingAction = {
+        tool: 'create_account_entry',
+        intent,
+        risk,
+        args: {
+          name: entry.name,
+          type: entry.type ?? 'savings',
         },
         description,
         confirmedReplace: false,

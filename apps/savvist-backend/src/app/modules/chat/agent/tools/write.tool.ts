@@ -858,4 +858,29 @@ export class WriteTool {
       return errorResult;
     }
   }
+
+  async createAccountEntry(userId: Types.ObjectId, params: { name: string; type: string; sortOrder?: number }): Promise<WriteResult> {
+    try {
+      const created = await this.accountEntriesService.create(userId, {
+        name: params.name,
+        type: params.type as any,
+        sortOrder: params.sortOrder,
+      });
+      const message = `Account "${created.name}" created successfully.`;
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: [created],
+        action: 'created',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to create account entry', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
 }

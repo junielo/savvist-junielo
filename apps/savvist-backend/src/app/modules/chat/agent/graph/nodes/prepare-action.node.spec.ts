@@ -429,4 +429,30 @@ describe('prepareActionNode', () => {
       );
     });
   });
+
+  describe('manage_account_entry actions', () => {
+    it('prepares confirmation for creating an account entry with medium risk', async () => {
+      const node = prepareActionNodeFactory({ observability: mockObservability });
+      const state = {
+        context: { today: '2026-11-16' },
+        intentResult: { intent: 'manage_account_entry' },
+        slots: {
+          accountEntry: {
+            name: 'BDO Savings',
+            type: 'savings',
+          },
+        },
+      } as any;
+
+      const result = await node(state);
+
+      expect(result.pending_action?.tool).toBe('create_account_entry');
+      expect(result.pending_action?.risk).toBe('medium');
+      expect(result.pending_action?.args).toEqual({
+        name: 'BDO Savings',
+        type: 'savings',
+      });
+      expect(result.messages?.[0].content).toContain('Would you like to add the account "BDO Savings" (savings)?');
+    });
+  });
 });

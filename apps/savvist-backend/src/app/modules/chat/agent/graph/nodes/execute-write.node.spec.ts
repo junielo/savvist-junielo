@@ -361,5 +361,36 @@ describe('executeWriteNode', () => {
       expect(result.writeResult?.success).toBe(true);
       expect(result.pending_action).toBeNull();
     });
+
+    it('calls writeTool.createAccountEntry for create_account_entry action', async () => {
+      mockWriteTool.createAccountEntry = jest.fn().mockResolvedValue({
+        success: true,
+        message: 'Account "BDO Savings" created successfully.',
+        records: [{ name: 'BDO Savings', type: 'savings' }],
+      });
+
+      const node = executeWriteNodeFactory({ writeTool: mockWriteTool, observability: mockObservability });
+      const state = {
+        context: { userId },
+        pending_action: {
+          tool: 'create_account_entry',
+          intent: 'manage_account_entry',
+          args: {
+            name: 'BDO Savings',
+            type: 'savings',
+          },
+        },
+      } as any;
+
+      const result = await node(state);
+
+      expect(mockWriteTool.createAccountEntry).toHaveBeenCalledWith(
+        new Types.ObjectId(userId),
+        { name: 'BDO Savings', type: 'savings' },
+      );
+      expect(result.writeResult?.success).toBe(true);
+      expect(result.writeResult?.message).toContain('Account "BDO Savings" created successfully.');
+      expect(result.pending_action).toBeNull();
+    });
   });
 });

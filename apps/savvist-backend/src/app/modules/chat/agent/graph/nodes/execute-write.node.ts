@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Types } from 'mongoose';
 import { AgentStateType } from '../agent.state';
 import { ObservabilityService } from '../../observability/observability.service';
@@ -258,6 +259,38 @@ export function executeWriteNodeFactory(deps: ExecuteWriteDeps = {}) {
         writeResult: {
           success: true,
           message: 'message' in result ? result.message : 'Wishlist priorities swapped successfully.',
+          record: 'records' in result ? result.records : null,
+        },
+        pending_action: null,
+        awaiting_clarification: null,
+      };
+    }
+
+    if (pending.tool === 'create_account_entry' || pending.intent === 'manage_account_entry') {
+      const args = pending.args as {
+        name: string;
+        type: string;
+        sortOrder?: number;
+      };
+
+      const result = await deps.writeTool.createAccountEntry(userId, {
+        name: args.name,
+        type: args.type,
+        sortOrder: args.sortOrder,
+      });
+
+      if ('error' in result && result.error) {
+        return {
+          writeResult: { success: false, error: result.error },
+          pending_action: null,
+          awaiting_clarification: null,
+        };
+      }
+
+      return {
+        writeResult: {
+          success: true,
+          message: 'message' in result ? result.message : 'Account entry created successfully.',
           record: 'records' in result ? result.records : null,
         },
         pending_action: null,
