@@ -6,12 +6,14 @@ import { ConversationsService } from './conversations.service';
 import { Conversation } from './schemas/conversation.schema';
 import { Message } from '../messages/schemas/message.schema';
 import { TransactionService } from '../../../database/transaction.service';
+import { CHECKPOINTER } from '../agent/persistence/mongo-checkpointer.provider';
 
 describe('ConversationsService', () => {
   let service: ConversationsService;
   let mockConversationModel: any;
   let mockMessageModel: any;
   let mockTransactionService: any;
+  let mockCheckpointer: any;
 
   const userId = new Types.ObjectId('665f1c2a9b1e8a0012a1b001');
   const conversationId = new Types.ObjectId('665f1c2a9b1e8a0012a1d001');
@@ -31,6 +33,10 @@ describe('ConversationsService', () => {
       run: jest.fn((work) => work({} as any)),
     };
 
+    mockCheckpointer = {
+      deleteThread: jest.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ConversationsService,
@@ -45,6 +51,10 @@ describe('ConversationsService', () => {
         {
           provide: TransactionService,
           useValue: mockTransactionService,
+        },
+        {
+          provide: CHECKPOINTER,
+          useValue: mockCheckpointer,
         },
       ],
     }).compile();
@@ -63,6 +73,25 @@ describe('ConversationsService', () => {
       const result = await service.findAll(userId);
       expect(result).toHaveLength(1);
       expect(mockConversationModel.find).toHaveBeenCalledWith({ userId });
+    });
+  });
+
+  describe('remove', () => {
+    it('should delete conversation, messages, and call checkpointer.deleteThread', async () => {
+      const mockConversation = { _id: conversationId, userId, title: 'Chat 1' };
+      mockConversationModel.findOne.mockReturnValue({
+        session: jest.fn().mockResolvedValue(mockConversation),
+      });
+      mockMessageModel.deleteMany.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ deletedCount: 1 }),
+      });
+      mockConversationModel.deleteOne.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ deletedCount: 1 }),
+      });
+
+      const result = await service.remove(userId, conversationId);
+      expect(result.deleted).toBe(true);
+      expect(mockCheckpointer.deleteThread).toHaveBeenCalledWith(conversationId.toString());
     });
   });
 });

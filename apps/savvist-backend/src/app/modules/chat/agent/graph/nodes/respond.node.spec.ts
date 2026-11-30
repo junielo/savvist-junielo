@@ -160,4 +160,32 @@ describe('respondNode', () => {
     expect(result.pending_action).toBeNull();
     expect((result.messages?.[0] as AIMessage).content).toContain("Okay, I've cancelled that");
   });
+
+  it('should ensure pending_action is explicitly null on successful resolution or write completion', async () => {
+    const successState: AgentStateType = {
+      ...baseState,
+      intentResult: {
+        intent: 'manage_expense',
+        group: 'write',
+        confidence: 0.99,
+        runnerUp: null,
+        probabilities: {},
+        source: 'jev',
+      },
+      writeResult: {
+        success: true,
+        message: 'Successfully added expense.',
+      },
+      pending_action: {
+        tool: 'create_expense',
+        risk: 'medium',
+        args: {},
+        description: 'Add expense',
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+        resolution: 'confirm',
+      },
+    };
+    const result = await respondNode(successState);
+    expect(result.pending_action).toBeNull();
+  });
 });

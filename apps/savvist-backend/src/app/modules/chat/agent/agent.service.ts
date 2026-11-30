@@ -81,9 +81,14 @@ export class AgentService {
         const snapshot = await this.graph.getState(config);
         const tasks = (snapshot as any)?.tasks ?? [];
         const next = (snapshot as any)?.next ?? [];
+        const pendingAction = (snapshot as any)?.values?.pending_action;
+        const expiresAt = pendingAction?.expiresAt;
+        const isExpired = expiresAt && new Date() > new Date(expiresAt);
+
         const isPaused =
-          tasks.some((t: any) => t.interrupts && t.interrupts.length > 0) ||
-          next.includes('confirm-first');
+          !isExpired &&
+          (tasks.some((t: any) => t.interrupts && t.interrupts.length > 0) ||
+            next.includes('confirm-first'));
 
         if (isPaused) {
           // 1. Evaluate user confirmation intent using Jev

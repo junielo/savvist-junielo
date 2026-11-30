@@ -4,7 +4,7 @@ import { AgentService } from './agent.service';
 import { INTENT_CLASSIFIER } from './intent/intent-classifier.token';
 import { JevClient } from './intent/classifiers/jev.client';
 import { JevIntentClassifier } from './intent/classifiers/jev.classifier';
-import { mongoCheckpointerProvider } from './persistence/mongo-checkpointer.provider';
+import { mongoCheckpointerProvider, CHECKPOINTER } from './persistence/mongo-checkpointer.provider';
 import { GeminiService } from './llm/gemini.service';
 import { QueryRewriter } from './llm/query-rewriter';
 import { SlotExtractor } from './llm/slot-extractor';
@@ -77,6 +77,6 @@ import { ObservabilityService } from './observability/observability.service';
     // 4. The main agent service
     AgentService,
   ],
-  exports: [AgentService],
+  exports: [AgentService, CHECKPOINTER],
 })
 export class AgentModule {}

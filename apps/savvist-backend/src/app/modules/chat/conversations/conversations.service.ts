@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+/* eslint-disable @typescript-eslint/no-empty-function */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { Injectable, NotFoundException, Inject } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { TransactionService } from '../../../database/transaction.service';
@@ -6,6 +8,7 @@ import { Conversation, ConversationDocument } from './schemas/conversation.schem
 import { Message, MessageDocument } from '../messages/schemas/message.schema';
 import { CreateConversationDto } from './dto/create-conversation.dto';
 import { UpdateConversationDto } from './dto/update-conversation.dto';
+import { CHECKPOINTER } from '../agent/persistence/mongo-checkpointer.provider';
 
 @Injectable()
 export class ConversationsService {
@@ -15,6 +18,7 @@ export class ConversationsService {
     @InjectModel(Message.name)
     private readonly messageModel: Model<MessageDocument>,
     private readonly transactionService: TransactionService,
+    @Inject(CHECKPOINTER) private readonly checkpointer: any,
   ) {}
 
   async findAll(userId: Types.ObjectId): Promise<Conversation[]> {
@@ -65,6 +69,7 @@ export class ConversationsService {
 
       await this.messageModel.deleteMany({ conversationId: id, userId }).session(session);
       await this.conversationModel.deleteOne({ _id: id, userId }).session(session);
+      await this.checkpointer?.deleteThread?.(id.toString()).catch(() => {});
 
       return { deleted: true, _id: id.toString() };
     });

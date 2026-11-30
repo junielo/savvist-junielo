@@ -15,6 +15,7 @@ export const mongoCheckpointerProvider: Provider = {
       // than the one the saver was built against.
       client: connection.getClient() as any,
       dbName: connection.name,
+      enableTimestamps: true,
     });
 
     // Creates indexes once at startup. Verify against your installed version:

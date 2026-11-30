@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AIMessage } from '@langchain/core/messages';
+import { Command } from '@langchain/langgraph';
 import { AgentService } from './agent.service';
 import { INTENT_CLASSIFIER } from './intent/intent-classifier.token';
 import { CHECKPOINTER } from './persistence/mongo-checkpointer.provider';
@@ -228,6 +229,36 @@ describe('AgentService', () => {
         expect.anything(),
       );
       expect(res.reply).toContain('Would you like to update Meralco to 4500?');
+    });
+
+    it('treats pending action as expired and runs fresh when expiresAt is in the past', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: ['confirm-first'],
+        tasks: [{ interrupts: [{ pending_action: {} }] }],
+        values: {
+          pending_action: {
+            tool: 'update_expense',
+            expiresAt: new Date(Date.now() - 10000).toISOString(), // in the past
+          },
+        },
+      });
+
+      const invokeSpy = jest.spyOn(graph, 'invoke');
+      invokeSpy.mockResolvedValueOnce({
+        messages: [new AIMessage('Starting fresh...')],
+        intentResult: { intent: 'greeting' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'hello',
+      });
+
+      expect(invokeSpy).toHaveBeenCalledTimes(1);
+      expect(invokeSpy).not.toHaveBeenCalledWith(expect.any(Command), expect.any(Object));
+      expect(res.reply).toBe('Starting fresh...');
     });
   });
 });

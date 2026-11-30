@@ -141,7 +141,7 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
       messages: [new AIMessage(text)],
       readResult: null, // keep it out of later checkpoints
       writeResult: null,
-      ...(resolution === 'deny' || resolution === 'cancel' ? { pending_action: null } : {}),
+      pending_action: null,
       ...(clarifying ? {} : { awaiting_clarification: null }),
     };
   };
