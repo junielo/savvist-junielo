@@ -26,10 +26,10 @@ export const extractSlotsNodeFactory = (deps: ExtractSlotsDeps | SlotExtractor =
     const lastUserIndex = all.map((m) => HumanMessage.isInstance(m)).lastIndexOf(true);
     const lastUserMessage = lastUserIndex >= 0 ? textOf(all[lastUserIndex].content) : '';
 
-    // Take up to 6 prior messages (3 full turns) before the current user message
+    // Take up to 14 prior messages (7 full turns) before the current user message
     const historySlice = lastUserIndex >= 0 ? all.slice(0, lastUserIndex) : all.slice(0, -1);
     const recentHistory: HistoryMessage[] = historySlice
-      .slice(-6)
+      .slice(-14)
       .map((m) => ({
         role: HumanMessage.isInstance(m) ? ('user' as const) : ('assistant' as const),
         text: textOf(m.content),

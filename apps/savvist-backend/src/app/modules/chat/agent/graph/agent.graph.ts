@@ -71,7 +71,7 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
     .addNode('confirm-first', confirmFirstNodeFactory({ observability: deps.observability }))
     .addNode('resolve-confirmation', resolveConfirmationNodeFactory({ observability: deps.observability, jevClient: deps.jevClient }))
     .addNode('execute-write', executeWriteNodeFactory({ writeTool: deps.writeTool, observability: deps.observability }))
-    .addNode('respond', respondNodeFactory({ replyWriter: deps.replyWriter, observability: deps.observability }))
+    .addNode('respond', respondNodeFactory({ replyWriter: deps.replyWriter, observability: deps.observability, readTool: deps.readTool }))
 
     .addEdge(START, 'load-context')
     .addEdge('load-context', 'state-guard')

@@ -354,4 +354,11 @@ export class ReadTool implements ToolDataSource {
     this.observability?.setToolCall('read-tool', { method: 'getAllowance', userId: String(userId), date, result });
     return result;
   }
+
+  async getPendingPayables(userId: Types.ObjectId) {
+    const payables = await this.expensesService.getPendingPayables(userId);
+    const result = plain(payables);
+    this.observability?.setToolCall('read-tool', { method: 'getPendingPayables', userId: String(userId), result });
+    return result;
+  }
 }

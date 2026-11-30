@@ -1,4 +1,4 @@
-import { respondNode } from './respond.node';
+import { respondNode, respondNodeFactory } from './respond.node';
 import { AgentStateType } from '../agent.state';
 import { HumanMessage, AIMessage } from '@langchain/core/messages';
 
@@ -10,7 +10,7 @@ describe('respondNode', () => {
     pending_action: null,
     awaiting_clarification: null,
     context: {
-      userId: 'user-1',
+      userId: '507f1f77bcf86cd799439011',
       locale: 'en',
       timeZone: 'Asia/Manila',
       today: '2026-03-30',
@@ -101,5 +101,63 @@ describe('respondNode', () => {
       'Successfully added expense "Meralco" for ₱4,000.00 (due every 5th).',
     );
     expect(result.awaiting_clarification).toBeNull();
+  });
+
+  it('should guide user about missing balances and coming payables when asking uncertainty questions', async () => {
+    const uncertaintyState: AgentStateType = {
+      ...baseState,
+      messages: [new HumanMessage('what should I need to do')],
+    };
+
+    const mockReadTool = {
+      getBalances: jest.fn().mockResolvedValue({
+        dailyStatus: { allEntered: false, missingAccounts: [{ name: 'BDO' }] },
+      }),
+      getPendingPayables: jest.fn().mockResolvedValue([
+        { name: 'Electricity', amount: 2500 },
+      ]),
+    } as any;
+
+    const node = respondNodeFactory({ readTool: mockReadTool });
+    const result = await node(uncertaintyState);
+    const content = (result.messages?.[0] as AIMessage).content;
+    expect(content).toContain("You haven't recorded your account balances for today yet");
+    expect(content).toContain('Electricity (2500)');
+  });
+
+  it('should give standard response when uncertainty question asked and tasks are already done', async () => {
+    const uncertaintyState: AgentStateType = {
+      ...baseState,
+      messages: [new HumanMessage('what is to do now')],
+    };
+
+    const mockReadTool = {
+      getBalances: jest.fn().mockResolvedValue({
+        dailyStatus: { allEntered: true },
+      }),
+      getPendingPayables: jest.fn().mockResolvedValue([]),
+    } as any;
+
+    const node = respondNodeFactory({ readTool: mockReadTool });
+    const result = await node(uncertaintyState);
+    const content = (result.messages?.[0] as AIMessage).content;
+    expect(content).toContain("That's outside what I can help with");
+  });
+
+  it('should clear pending_action when resolution is cancel or deny', async () => {
+    const cancelState: AgentStateType = {
+      ...baseState,
+      pending_action: {
+        tool: 'update_balance',
+        risk: 'medium',
+        args: {},
+        description: 'Update balance',
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+        resolution: 'cancel',
+      },
+    };
+    const result = await respondNode(cancelState);
+    expect(result.pending_action).toBeNull();
+    expect((result.messages?.[0] as AIMessage).content).toContain("Okay, I've cancelled that");
   });
 });

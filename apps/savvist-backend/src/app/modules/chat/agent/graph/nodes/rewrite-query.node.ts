@@ -30,7 +30,7 @@ export const rewriteQueryNodeFactory = (deps: RewriteQueryDeps | QueryRewriter =
 
     const historySlice = lastUserIndex >= 0 ? all.slice(0, lastUserIndex) : all.slice(0, -1);
     const recentHistory: HistoryMessage[] = historySlice
-      .slice(-6)
+      .slice(-14)
       .map((m) => ({
         role: HumanMessage.isInstance(m) ? ('user' as const) : ('assistant' as const),
         text: textOf(m.content),

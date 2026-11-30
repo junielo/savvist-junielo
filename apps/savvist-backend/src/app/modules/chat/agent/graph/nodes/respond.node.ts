@@ -1,8 +1,20 @@
-import { AIMessage, HumanMessage } from '@langchain/core/messages';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { AIMessage, HumanMessage, type BaseMessage } from '@langchain/core/messages';
+import { Types } from 'mongoose';
 import { AgentStateType } from '../agent.state';
 import { ASSISTANT_PROFILE as P } from '../../intent/assistant-profile';
 import { ReplyWriter } from '../../llm/reply-writer';
 import { ObservabilityService } from '../../observability/observability.service';
+import { ReadTool } from '../../tools/read.tool';
+
+function textOf(msg: BaseMessage): string {
+  const c = msg.content;
+  if (typeof c === 'string') return c;
+  return c
+    .map((part) => (typeof part === 'string' ? part : 'text' in part ? String(part.text) : ''))
+    .join(' ')
+    .trim();
+}
 
 const ASK_REPHRASE =
   "I'm not quite sure I caught that. Could you tell me what you'd like to do with your balances, expenses, wishlist, or reminders?";
@@ -32,7 +44,10 @@ function smalltalk(intent: string): string {
 export interface RespondNodeOptions {
   replyWriter?: ReplyWriter;
   observability?: ObservabilityService;
+  readTool?: ReadTool;
 }
+
+const UNCERTAINTY_REGEX = /what (should|do) i (need to |)?do|what is to do now|what should i ask|what do i do|what's next|what to do/i;
 
 export const respondNodeFactory = (options?: RespondNodeOptions) => {
   return async function respondNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
@@ -42,13 +57,42 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
     const resolution = state.pending_action?.resolution;
 
     const humanTurns = state.messages.filter((m) => HumanMessage.isInstance(m)).length;
+    const lastHumanMsg = state.messages.filter((m) => HumanMessage.isInstance(m)).pop();
+    const userQuery = lastHumanMsg ? textOf(lastHumanMsg).toLowerCase() : '';
+    const isUncertaintyQuery = UNCERTAINTY_REGEX.test(userQuery);
+
     const due = state.context?.dueReminderCount ?? 0;
     const prefix = humanTurns === 1 && due > 0 ? `You have ${due} due reminder(s) pending attention. ` : '';
 
     let text: string;
     let clarifying = false;
 
-    if (cap?.blocked || cap?.invalid) {
+    if (isUncertaintyQuery && options?.readTool && state.context?.userId) {
+      const userId = new Types.ObjectId(state.context.userId);
+      const today = state.context.today;
+      const [balances, pendingPayables] = await Promise.all([
+        options.readTool.getBalances(userId, undefined, today).catch(() => null),
+        options.readTool.getPendingPayables(userId).catch(() => []),
+      ]);
+
+      const balanceDone = (balances as any)?.dailyStatus?.allEntered ?? false;
+      const hasPayables = Array.isArray(pendingPayables) && pendingPayables.length > 0;
+
+      if (!balanceDone || hasPayables) {
+        const parts: string[] = [];
+        if (!balanceDone) {
+          const missing = (balances as any)?.dailyStatus?.missingAccounts?.map((a: any) => a.name).join(', ') ?? '';
+          parts.push(missing ? `You haven't recorded your account balances for today yet (missing: ${missing}).` : `You haven't recorded your account balances for today yet.`);
+        }
+        if (hasPayables) {
+          const payableList = (pendingPayables as any[]).map((p: any) => `${p.name} (${p.amount})`).join(', ');
+          parts.push(`You have coming expense payables: ${payableList}.`);
+        }
+        text = prefix + parts.join(' ');
+      } else {
+        text = prefix + `That's outside what I can help with. I can help you with: ${P.capabilities.join('; ')}.`;
+      }
+    } else if (cap?.blocked || cap?.invalid) {
       text = cap.reason ?? "I can't help with that request. I can help with balances, expenses, wishlist items, and reminders.";
     } else if (resolution === 'deny' || resolution === 'cancel') {
       text = "Okay, I've cancelled that. Nothing was changed.";
@@ -97,6 +141,7 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
       messages: [new AIMessage(text)],
       readResult: null, // keep it out of later checkpoints
       writeResult: null,
+      ...(resolution === 'deny' || resolution === 'cancel' ? { pending_action: null } : {}),
       ...(clarifying ? {} : { awaiting_clarification: null }),
     };
   };
