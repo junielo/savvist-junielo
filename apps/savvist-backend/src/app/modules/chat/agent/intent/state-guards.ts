@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import type { AgentStateType } from '../graph/agent.state';
 import type { IntentResult } from './intent.types';
 
@@ -8,8 +7,33 @@ import type { IntentResult } from './intent.types';
  */
 export function applyStateGuards(
   result: IntentResult,
-  _state: AgentStateType,
-  _userMessage?: string,
+  state: AgentStateType,
+  userMessage?: string,
 ): IntentResult {
+  if (!state.pending_action) {
+    const text = (userMessage ?? '').trim().toLowerCase();
+    const isConfirmationOrDenial =
+      text === 'yes' ||
+      text === 'no' ||
+      text === 'confirm' ||
+      text === 'deny' ||
+      text === 'cancel' ||
+      result.intent === ('confirm' as any) ||
+      result.intent === ('deny' as any) ||
+      result.intent === ('cancel' as any);
+
+    if (isConfirmationOrDenial) {
+      return {
+        ...result,
+        intent: 'out-of-scope',
+        group: 'non-domain',
+        confidence: 1.0,
+        capabilityCheck: {
+          blocked: true,
+          reason: 'There is no pending action to confirm or cancel right now.',
+        },
+      };
+    }
+  }
   return result;
 }

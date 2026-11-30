@@ -17,6 +17,7 @@ import { ReplyWriter } from './llm/reply-writer';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { ObservabilityService } from './observability/observability.service';
 import { JevClient, type ConfirmationResolutionResult } from './intent/classifiers/jev.client';
+import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
 
 export interface AgentReply {
   reply: string;
@@ -42,6 +43,7 @@ export class AgentService {
     config: ConfigService,
     private readonly jevClient?: JevClient,
     @Optional() productSearchService?: ProductSearchService,
+    @Optional() private readonly userContextProvider?: MongooseUserContextProvider,
   ) {
     this.queryRewriter = queryRewriter;
     this.graph = buildGraph(
@@ -57,6 +59,7 @@ export class AgentService {
         observability: this.observeService,
         jevClient: this.jevClient,
         loadContext: {
+          userContext: this.userContextProvider,
           defaultTimeZone: config.get<string>('AGENT_DEFAULT_TIMEZONE', 'Asia/Manila'),
           defaultLocale: config.get<string>('AGENT_DEFAULT_LOCALE', 'en'),
           observability: this.observeService,

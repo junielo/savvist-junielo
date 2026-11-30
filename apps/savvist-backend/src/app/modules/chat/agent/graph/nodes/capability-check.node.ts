@@ -46,7 +46,9 @@ export const capabilityCheckNodeFactory = (deps: CapabilityCheckNodeDeps = {}) =
       message: lastUserMessage,
       today: state.context?.today ?? '',
       timeZone: state.context?.timeZone ?? 'UTC',
+      userId: state.context?.userId ?? undefined,
       slots: state.slots,
+      user: state.context?.user,
     });
 
     return {

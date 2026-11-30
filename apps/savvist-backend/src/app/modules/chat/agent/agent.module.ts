@@ -23,6 +23,7 @@ import { EntryRecordsModule } from '../../entry-records/entry-records.module';
 import { DailyMetricsModule } from '../../daily-metrics/daily-metrics.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { ObservabilityService } from './observability/observability.service';
+import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
 
 @Module({
   imports: [
@@ -73,6 +74,7 @@ import { ObservabilityService } from './observability/observability.service';
     ReadTool,
     ProductSearchService,
     WriteTool,
+    MongooseUserContextProvider,
 
     // 4. The main agent service
     AgentService,

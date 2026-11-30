@@ -6,12 +6,18 @@ export interface TurnContext {
   today: string;   // 'YYYY-MM-DD' in the user's time zone
   nowIso: string;  // UTC instant
   dueReminderCount?: number;
+  user?: {
+    baseSalary?: number;
+    netIncome?: number;
+  };
 }
 
 export interface UserProfile {
   locale?: string;
   timeZone?: string;
   displayName?: string;
+  baseSalary?: number;
+  netIncome?: number;
 }
 
 export interface UserContextProvider {

@@ -69,6 +69,12 @@ export function loadContextNode(deps: LoadContextDeps = {}) {
       today: todayIn(timeZone, now),
       nowIso: now.toISOString(),
       dueReminderCount,
+      user: profile
+        ? {
+            baseSalary: profile.baseSalary,
+            netIncome: profile.netIncome,
+          }
+        : undefined,
     };
 
     return { context };

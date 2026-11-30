@@ -32,9 +32,30 @@ describe('state-guards', () => {
     const initial = baseResult('read_wishlist', 'read');
     const state = mockState();
 
-    const result = applyStateGuards(initial, state);
+    const result = applyStateGuards(initial, state, 'show wishlist');
 
     expect(result.intent).toBe('read_wishlist');
     expect(result.group).toBe('read');
+  });
+
+  it('rejects out-of-order confirmation / denial when no pending_action exists', () => {
+    const initial = baseResult('read_balances', 'read');
+    const state = mockState(null); // no pending action
+
+    const result = applyStateGuards(initial, state, 'yes');
+
+    expect(result.intent).toBe('out-of-scope');
+    expect(result.capabilityCheck?.blocked).toBe(true);
+    expect(result.capabilityCheck?.reason).toContain('pending action');
+  });
+
+  it('allows confirmation when pending_action exists', () => {
+    const initial = baseResult('read_balances', 'read');
+    const state = mockState({ description: 'Confirm action' });
+
+    const result = applyStateGuards(initial, state, 'yes');
+
+    expect(result.intent).toBe('read_balances');
+    expect(result.capabilityCheck?.blocked).toBeFalsy();
   });
 });
