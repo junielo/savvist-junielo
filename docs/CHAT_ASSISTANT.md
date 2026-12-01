@@ -34,13 +34,13 @@ Most files have a `.spec.ts` sibling, omitted here. Files marked **stub** are em
 chat/
 |-- chat.module.ts                  # Imports conversations, messages and agent
 |-- conversations/                  # Conversation CRUD (controller, service, DTOs, schema)
-|-- messages/                       # Message persistence and streaming (controller, service, DTOs, schema)
+|-- messages/                       # Message persistence and agent invocation (controller, service, DTOs, schema)
 \-- agent/
     |-- agent.module.ts             # Wires graph, classifiers, LLM services, tools, observability
     |-- agent.service.ts            # Entry point: pause detection, compound-query splitting, per-thread queue
     |
     |-- graph/
-    |   |-- agent.graph.ts          # StateGraph builder: 14 nodes, edges, checkpointer
+    |   |-- agent.graph.ts          # StateGraph builder: 15 nodes, edges, checkpointer
     |   |-- agent.state.ts          # State schema (Annotation.Root)
     |   |-- agent.routers.ts        # Conditional routing functions
     |   |-- pending-action.schema.ts# Zod schema for PendingAction and ConflictItem
@@ -72,7 +72,8 @@ chat/
     |-- observability/              # Per-turn logging (writes logs.json, gitignored)
     |-- eval/                       # Offline eval harness (all stubs)
     \-- persistence/
-        \-- mongo-checkpointer.provider.ts  # MongoDBSaver on Mongoose's native client
+        |-- mongo-checkpointer.provider.ts     # MongoDBSaver on Mongoose's native client
+        \-- mongoose-user-context.provider.ts  # Loads user profile, timeZone, baseSalary, netIncome
 ```
 
 ---
@@ -209,25 +210,25 @@ The graph state in `agent.state.ts` uses `Annotation.Root`, the style the LangGr
 
 **Pause detection.** The `Entry` check is made in `agent.service` before the graph runs, not in a node.
 
-- It reads the saved thread state with `getState(thread_id)`. The thread is paused when any task in the snapshot has a non-empty `interrupts` list. (`next` alone is not enough, because it can also be non-empty after a crash.)
-- Fallback for versions without `interrupts` on tasks: treat the thread as paused when `next` contains `confirm-first`.
+- It reads the saved thread state with `getState(thread_id)`. The thread is paused when `pending_action` is not expired and any task in the snapshot has a non-empty `interrupts` list. (`next` alone is not enough, because it can also be non-empty after a crash.)
+- Fallback for versions without `interrupts` on tasks: treat the thread as paused when not expired and `next` contains `confirm-first`.
 
 **Routing after the check**
 
 | Situation | What happens |
 |---|---|
-| Paused, user confirms or denies | `jevClient.resolveConfirmationResponse()` runs first; the graph resumes with `Command({ resume: 'yes' \| 'no' })` |
-| Paused, user corrects or asks something new | The raw user text is passed on resume |
+| Paused, user confirms or denies | `jevClient.resolveConfirmationResponse()` runs first; the graph resumes with `Command({ resume: 'yes' \| 'no' })`. If `step1Result` has a conflict or `writeResult.success === false`, it returns immediately; otherwise any queued queries run in parallel and replies are joined |
+| Paused, user corrects or asks something new | The raw user text is passed on resume via `Command({ resume: text })` |
 | Paused, reply has a secondary request ("yes, and also show my expenses") | `queryRewriter.extractSecondaryQuery()` extracts it; it is queued and runs after the write resolves |
-| Not paused, compound message | `queryRewriter.splitCompoundQueries()` splits it. The first sub-query runs with the rest in `queued_queries`; the rest run in parallel afterwards unless an interrupt occurred, and replies are joined |
+| Not paused, compound message | `queryRewriter.splitCompoundQueries()` splits it. The first sub-query runs with the rest in `queued_queries`; the rest run in parallel afterwards unless an interrupt occurred |
 | Not paused, single message | Fresh run with `{ messages: [new HumanMessage(text)] }` |
 
 Batch operations ("set BDO 45k and GCredit 11k") are deliberately not split.
 
 **Rules**
 
-- **Ownership first.** Threads have no `userId`, so verify the conversation belongs to the user before reading state or invoking the graph.
-- **Expiry.** `pending_action.expiresAt` is checked in `resolve-confirmation`; an expired action is cancelled.
+- **Ownership first.** Threads have no `userId`, so `MessagesService` and `ConversationsService` verify the conversation belongs to the user before reading state or invoking the graph.
+- **Expiry.** `pending_action.expiresAt` is checked in `agent.service.ts` before resuming (treating expired threads as a fresh run) and again in `resolve-confirmation` (cancelling if resumed directly).
 - **Concurrency.** `agent.service` serializes turns per thread with a `Map<string, Promise>` queue.
 - **Clarification is not an interrupt.** `awaiting_clarification` is ordinary state, handled by `state-guard`.
 - **Needs real persistence.** Detection only works if checkpoints persist across requests, so test against the real `MongoDBSaver` ([4.3](#43-mongodb-checkpointer)).
@@ -255,7 +256,7 @@ A separate node between `capability-check` and `confirm-first`.
 - `capability-check` stays a pure policy gate.
 - Risk comes from `risk-tier.ts`, never from the model.
 
-**What it does:** takes a write intent with complete slots that passed `capability-check` and outputs a Zod-validated `pending_action` (`tool`, `intent`, `risk`, `args`, `description`, `createdAt`, `expiresAt`). Values are plain and serializable. It makes no model calls. Expiry defaults to 10 minutes. On the 409 path it stores `ConflictItem[]` in `pending_action.conflict` and describes existing vs proposed balances.
+**What it does:** takes a write intent with complete slots that passed `capability-check` and outputs a Zod-validated `pending_action` (`tool`, `intent`, `risk`, `args`, `description`, `createdAt`, `expiresAt`). Values are plain and serializable. It makes no model calls. Expiry defaults to 10 minutes (`PrepareActionDeps.expiryMs`). On the 409 path it stores `ConflictItem[]` in `pending_action.conflict` and describes existing vs proposed balances.
 
 **Edges:** `capability-check` -> `prepare-action` -> `confirm-first`; `execute-write` (409) -> `prepare-action`; a `correction` re-enters through `extract-slots` and `capability-check`.
 
@@ -265,17 +266,17 @@ Intent names are illustrative; the final names live in `intent.types.ts`.
 
 | Capability | Group | Confirm first | Notes |
 |---|---|---|---|
-| Read balances, Total Fund, Actual Cash, Health, Growth, Today's Allowance, 30-day trend | C | no | Values come from `read.tool.ts`, never the model |
-| Read expenses, wishlist, record logs, reminders, profile | C | no | Record logs are read-only |
+| Read balances, Total Fund, Actual Cash, Health, Growth, Today's Allowance, 30-day trend | C | no | `read_balances` and `read_allowance` via `read.tool.ts`, never the model |
+| Read expenses, wishlist, record logs, reminders, profile | C | no | Record logs are read-only; `read_reminders` handler is not wired yet |
 | Search products | C | no | `search_products` -> `ProductSearchService` |
 | Update base salary and employment status | D | yes | Unemployed forces salary 0; subject to `policy-flag.rule.ts` |
-| Account entries: create, rename, delete | D | yes | Type is locked once records exist; delete archives if records exist |
+| Account entries: create, rename, delete | D | yes | Type is locked once records exist; create is wired, rename/delete not yet wired |
 | Entry records: save, change or delete a day's balance | D | yes, and again before replacing a balance | No future days |
 | Expenses: create, edit, delete | D | yes | |
 | Wishlist: create, edit, delete, mark purchased, undo purchase | D | yes | |
 | Wishlist: swap priority | D | yes (one confirmation) | [4.8](#48-wishlist-priority-swap) |
-| Reminders: create, edit, complete, delete | D | yes | [4.7](#47-reminders-and-relative-dates) |
-| Memory: list, save, forget | C and D | save and forget | [4.10](#410-agent-memory) |
+| Reminders: create, edit, complete, delete | D | yes | Planned; handlers not wired yet ([4.7](#47-reminders-and-relative-dates)) |
+| Memory: list, save, forget | C and D | save and forget | Planned; `memory.tool.ts` is a stub ([4.10](#410-agent-memory)) |
 | Affordability, safe spending range, when-available, what-if | E | no | [4.9](#49-safe-to-spend-and-spending-review) |
 | Spending review ("am I spending too much?") | E | no | Conversational only |
 | Greetings, "what can you do?" | B | no | Handled in `respond` via `smalltalk()` |
@@ -377,25 +378,24 @@ Nodes are listed in execution order. Each is in `graph/nodes/<name>.node.ts`.
 
 ### `load-context`
 
-Runs first on every fresh turn. Resolves `userId`, fetches the profile (locale, time zone, display name) from `UserContextProvider`, computes `today` in the user's time zone, and counts due reminders. Stores the result as `state.context`.
+Runs first on every fresh turn. Resolves `userId`, fetches the profile (`displayName`, `locale`, `timeZone`, `baseSalary`, `netIncome`) from `MongooseUserContextProvider`, computes `today` in the user's time zone (default `Asia/Manila`), and counts due reminders. Stores the result as `state.context`.
 
 **Improvements**
-- Log profile-fetch errors (currently swallowed, silently falling back to `UTC`/`en`).
+- Log profile-fetch errors (currently swallowed, silently falling back to `Asia/Manila`/`en`).
 - Cache the profile briefly (about 60 s) to avoid re-fetching every turn.
 - `ReminderCounter` has no concrete implementation wired in `agent.module.ts`, so the count is always 0.
 
 ### `state-guard`
 
-Runs after `load-context` on fresh turns only. If `awaiting_clarification` is set and the turn count is under `maxClarificationTurns` (default 2), it keeps `intentResult` and `slots` so `extract-slots` can reuse them. Otherwise it clears `intentResult`, `slots`, `readResult` and `rewrittenQuery`. It never touches `pending_action`.
+Runs after `load-context` on fresh turns only. If `awaiting_clarification` is set and the turn count is within `maxClarificationTurns` (default 2, checked with `>`), it keeps `intentResult` and `slots` so `extract-slots` can reuse them. Otherwise it clears `intentResult`, `slots`, `readResult`, `rewrittenQuery`, and `clarification_turns`. It never touches `pending_action`.
 
 **Improvements**
 - A limit of 2 may be too tight for wishlist and expense creation; consider 3 or a per-group setting.
 - If the user changes topic mid-clarification, stale `intentResult` and `slots` are kept. Add an "answer or new topic?" check.
-- `applyStateGuards` in `classify-intent` is a pass-through; real guards (e.g. `confirm` with no pending action) are still to be written.
 
 ### `classify-intent`
 
-Sends the latest user message and the previous assistant reply to Jev. `scoreToResult` applies `minConfidence` and `minMargin`; if neither is met the result is `unknown`. Writes `IntentResult` (with `isFollowUp` and `secondary`) to state. `routeAfterClassify` then sends it to `rewrite-query`, `respond`, `clarify` or `extract-slots`.
+Sends the latest user message and the previous assistant reply to Jev (`classifyIntent` runs 4 parallel questions: `intent`, `prohibited_advice_or_topic`, `is_follow_up_or_elliptical`, `is_wishlist_domain`). `scoreToResult` applies the wishlist domain gate (reallocating expense/review mass to wishlist when `is_wishlist_domain >= 0.7`), `minConfidence`, `minMargin`, and multi-intent `secondary` for `non-domain` and `read` groups; if thresholds aren't met the result is `unknown`. `applyStateGuards` in `state-guards.ts` blocks stray confirmation/denial replies (`yes`, `no`, `confirm`, `deny`, `cancel`) when there is no `pending_action`. Writes `IntentResult` to state, and `routeAfterClassify` sends it to `rewrite-query`, `respond`, `clarify` or `extract-slots`.
 
 **Improvements**
 - The keyword classifier fallback exists as a stub but is never called when Jev fails.
@@ -404,37 +404,35 @@ Sends the latest user message and the previous assistant reply to Jev. `scoreToR
 
 ### `rewrite-query`
 
-Only for `isFollowUp=true`. Sends the last 6 messages and the elliptical query to `QueryRewriter.rewrite()` (Gemini) to get a standalone question ("What about last month?" -> "What were my expenses in October 2026?"). Stored in `state.rewrittenQuery`; falls back to the raw message if there is no history.
+Only for `isFollowUp=true`. Sends up to the last 14 prior messages and the elliptical query to `QueryRewriter.rewrite()` (Gemini) to get a standalone question ("What about last month?" -> "What were my expenses in October 2026?"). Stored in `state.rewrittenQuery`; falls back to the raw message if there is no history.
 
 **Improvements**
-- The fixed 6-message window loses older context; consider a summary or named entities.
 - Sanity-check the rewrite and fall back to the original if it looks wrong.
 - The rewrite is not reflected in `messages`, so clarifications show the original ambiguous text.
 
 ### `extract-slots`
 
-Sends the effective message (`rewrittenQuery` for follow-ups, else the last user message) plus up to 6 prior messages to `SlotExtractor.extract()`. If `slots.incomplete` is true the router goes to `clarify`; otherwise it clears `awaiting_clarification`. Also re-entered on the correction path.
+Sends the effective message (`rewrittenQuery` for follow-ups, else the last user message), `state.context?.today`, and up to 14 prior messages to `SlotExtractor.extract()`. Validates output with `SlotSchema.safeParse` (falling back to an empty `ExtractedSlots` object on failure), normalizes entries/expenses/wishlist/salary slots, and checks completeness. If `slots.incomplete` is true the router goes to `clarify`; otherwise it clears `awaiting_clarification`. Also re-entered on the correction path.
 
 **Improvements**
-- `slots` is typed `any` with no runtime validation. Parse with the Zod `SlotSchema` and set `incomplete = true` on failure.
+- On `SlotSchema` validation failure, set `incomplete = true` (or retry) instead of returning `incomplete: false`.
 - Normalize dates once here instead of again in `prepare-action` and `read-data`.
 - Merge new extraction results over the previous `state.slots` instead of replacing them, so a short clarification answer ("the 15th") doesn't lose the name and amount.
 
 ### `clarify`
 
-Reached for `unknown` intents or incomplete slots. Builds a targeted question from `intentResult` and `slots` (for example, asking only for the missing due day and listing known expenses), with a generic fallback. Stored in `state.awaiting_clarification`. Dedicated branches exist for `manage_entry_record`, `manage_expense`, `manage_wishlist` and `swap_wishlist_priority`.
+Reached for `unknown` intents or incomplete slots. Builds a targeted question from `intentResult` and `slots` (for example, asking only for the missing due day and listing known expenses), with a generic fallback. Stored in `state.awaiting_clarification`. Dedicated branches exist for `read_balances` vs `manage_entry_record` ambiguity, `manage_entry_record`, `update_base_salary`, `manage_expense`, `manage_wishlist` and `swap_wishlist_priority`.
 
 **Improvements**
-- Add branches for `manage_reminder`, `manage_memory`, `manage_account_entry` and `update_base_salary`; they currently get the generic fallback.
+- Add branches for `manage_reminder`, `manage_memory` and `manage_account_entry`; they currently get the generic fallback.
 - Use a simple keyword hint to make the `unknown` fallback more relevant.
 - Increment `clarification_turns` here rather than implicitly in `state-guard`.
 
 ### `capability-check`
 
-A pure policy gate. Calls `CapabilityCheckService.check()`, which runs six synchronous rules (future-data, reminder-date, read-only-data, account-type-lock, large-amount, policy-flag) and then one async rule (`unsupported-feature`, which may call Jev's Noul check). The outcome is merged into `intentResult.capabilityCheck`. Blocked or invalid goes to `blocked`; otherwise to `read-data`, `analyze` or `prepare-action`.
+A pure policy gate. Calls `CapabilityCheckService.check()`, which runs six synchronous/code rules (future-data, reminder-date, read-only-data, account-type-lock, large-amount, policy-flag) and then one async rule (`unsupported-feature`, which may call Jev's Noul check). The outcome is merged into `intentResult.capabilityCheck`. Blocked or invalid goes to `blocked`; otherwise to `read-data`, `analyze` or `prepare-action`.
 
 **Improvements**
-- `user.netIncome` is never populated, so `large-amount.rule.ts` is always skipped. Pass it from the profile or context.
 - Short-circuit read intents to avoid a Jev Noul round-trip on every read.
 - Strengthen the slot type so rules like `future-data` don't read `slots.date` as a raw string.
 
@@ -444,12 +442,11 @@ Ensures a refusal reason always exists before `respond`. If a rule has not set o
 
 ### `read-data`
 
-Routes by intent to `ReadTool` or `ProductSearchService`: `read_balances`, `read_expenses`, `read_wishlist`, `read_record_logs`, `read_profile`, `search_products`. Secondary read intents run in parallel and are combined into a `multiIntent` result. `readResult` is consumed by `respond` via `ReplyWriter`.
+Routes by intent to `ReadTool` or `ProductSearchService`: `read_balances`, `read_allowance`, `read_expenses`, `read_wishlist`, `read_record_logs`, `read_profile`, `search_products`. Secondary read intents run in parallel and are combined into a `multiIntent` result. `readResult` is consumed by `respond` via `ReplyWriter`.
 
 **Improvements**
-- `read_reminders` is declared but has no handler; add `ReadTool.getReminders()` and wire it.
+- `read_reminders` is declared in `intent.types.ts` but has no handler; add `ReadTool.getReminders()` and wire it.
 - Use `Promise.allSettled` so one failing intent doesn't discard the others.
-- `search_products` falls back to the raw last message; prefer `slots.standaloneQuery`.
 - Remove the duplicate date normalization once `extract-slots` handles it.
 
 ### `analyze`
@@ -465,13 +462,13 @@ Routes by intent to `ReadTool` or `ProductSearchService`: `read_balances`, `read
 
 ### `prepare-action`
 
-Builds the `PendingAction` shown for confirmation. Handles `update_base_salary`, `manage_expense`, `manage_wishlist` (create, update, delete, purchase), `swap_wishlist_priority` and `manage_entry_record` (the default). For updates and deletes it resolves the existing record by name via `WriteTool.resolveExpense()` / `resolveWishlistItem()` so the message can show current vs proposed values. On a 409 it rebuilds with `conflict` set. Results are Zod-validated, expire after 10 minutes, and the description is emitted as an `AIMessage`.
+Builds the `PendingAction` shown for confirmation. Handles `update_base_salary`, `manage_expense`, `manage_wishlist` (create, update, delete, purchase), `swap_wishlist_priority`, `manage_account_entry` (create) and `manage_entry_record` (the default). For updates and deletes it resolves the existing record by name via `WriteTool.resolveExpense()` / `resolveWishlistItem()` so the message can show current vs proposed values, and for wishlist creation it backfills `description` from recent `search_products` results if present. On a 409 it rebuilds with `conflict` set. Results expire after `expiryMs` (default 10 minutes), and the description is emitted as an `AIMessage`.
 
 **Improvements**
-- `manage_account_entry`, `manage_reminder` and `manage_memory` have no branch and fall through to the `manage_entry_record` default, producing a wrong confirmation. Add dedicated branches.
+- `manage_reminder` and `manage_memory` (and rename/delete for `manage_account_entry`) have no branch and fall through to the `manage_entry_record` default, producing a wrong confirmation. Add dedicated branches.
 - Fuzzy name resolution can silently pick the wrong record ("Meralco" vs "Meralco Electric"); show the resolved name in the confirmation.
 - If args are empty, route to `clarify` instead of `confirm-first`.
-- Make the 10-minute expiry configurable (e.g. `PENDING_ACTION_EXPIRY_MS`).
+- Validate the built `PendingAction` with `PendingActionSchema` here as well as in `resolve-confirmation`, and read `expiryMs` from `ConfigService` (e.g. `PENDING_ACTION_EXPIRY_MS`).
 
 ### `confirm-first`
 
@@ -488,17 +485,17 @@ First node after a resume. Parses `pending_action` with `PendingActionSchema` (c
 
 ### `execute-write`
 
-Runs the confirmed action by dispatching on `pending_action.tool` to `WriteTool`: `update_salary`, `update_expense`, `create_expense`, `create_wishlist`, `update_wishlist` / `purchase_wishlist` / `delete_wishlist`, `swap_wishlist_priority`, and `update_balance` (the default). If a balance update returns a `conflict`, it stores it in `pending_action.conflict` and `routeAfterExec` loops to `prepare-action`. On success it sets `writeResult` and clears `pending_action` and `awaiting_clarification`; on error it sets `writeResult.error` and clears `pending_action`.
+Runs the confirmed action by dispatching on `pending_action.tool` / `intent` to `WriteTool`: `update_salary`, `update_expense`, `create_expense`, `create_wishlist`, `update_wishlist` / `purchase_wishlist` / `delete_wishlist`, `swap_wishlist_priority`, `create_account_entry`, and `update_balance` (the default). If a balance update returns a `conflict`, it stores it in `pending_action.conflict` and `routeAfterExec` loops to `prepare-action`. On success it sets `writeResult` and clears `pending_action` and `awaiting_clarification`; on error it sets `writeResult.error` and clears `pending_action`.
 
 **Improvements**
 - Replace the `if/else if` chain with a dispatch map.
-- `manage_account_entry`, `manage_reminder` and `manage_memory` have no handler and wrongly fall into `update_balance`.
+- `manage_reminder` and `manage_memory` (and rename/delete for `manage_account_entry`) have no handler and wrongly fall into `update_balance`.
 - Enforce idempotency by checking the action `id` against a short-lived set, so a double-sent confirmation doesn't write twice.
 - Normalize `WriteTool` errors (e.g. "Cast to ObjectId failed...") into user-friendly messages.
 
 ### `respond`
 
-Final node on every path. Picks the reply in this order: blocked/invalid, deny/cancel, non-domain smalltalk, write result, clarification/unknown, analysis disclaimer, read result (via `ReplyWriter`), write-result fallback, generic error. Prepends a due-reminder line on the first human turn if `dueReminderCount > 0`. Afterwards it clears `readResult` and `writeResult`, and clears `awaiting_clarification` unless still clarifying.
+Final node on every path. First checks `UNCERTAINTY_REGEX` (e.g. "what should I do?", "what's next?") and proactively queries `ReadTool.getBalances()` and `getPendingPayables()` to report missing today's balances or upcoming payables. Otherwise picks the reply in this order: blocked/invalid, deny/cancel, non-domain smalltalk, write result, clarification/unknown, analysis disclaimer, read result (via `ReplyWriter`), write-result fallback, generic error. Prepends a due-reminder line on the first human turn if `dueReminderCount > 0`. Afterwards it clears `readResult`, `writeResult`, and `pending_action`, and clears `awaiting_clarification` unless still clarifying.
 
 **Improvements**
 - The analysis reply is a hardcoded placeholder; pass the `analyze` result to `ReplyWriter` once it exists.
@@ -513,8 +510,8 @@ Final node on every path. Picks the reply in this order: blocked/invalid, deny/c
 **Not implemented**
 - `analyze.node.ts` and the `analysis/` directory (`safe-to-spend.ts`, `resolve-relative-date.ts`); the `spending_review` field is also missing from `agent.state.ts`.
 - `memory.tool.ts` (agent memory), `tool-registry.ts`, `keyword.classifier.ts`, `intent-classifier.interface.ts`.
-- Write handling for `manage_account_entry`, `manage_reminder` and `manage_memory` in `prepare-action` and `execute-write`, and `read_reminders` in `read-data`.
-- `state-guards.ts` is a pass-through; semantic guards are deferred to Jev.
+- `read_reminders` in `read-data`, `manage_reminder` and `manage_memory` (and rename/delete for `manage_account_entry`) in `prepare-action` and `execute-write`.
+- `ReminderCounter` implementation in `agent.module.ts`.
 - Push or email reminders (needs a scheduler).
 
 **Needs a decision or follow-up**
