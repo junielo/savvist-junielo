@@ -61,6 +61,7 @@ skills-lock.json
 .langgraph_api
 /plan
 /plans
+/docs/superpowers
 
 # Observability logs
 **/observability/logs.json

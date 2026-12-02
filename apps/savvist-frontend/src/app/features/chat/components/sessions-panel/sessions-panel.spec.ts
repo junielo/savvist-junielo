@@ -57,7 +57,7 @@ describe('SessionsPanel', () => {
     expect(emptyEl.textContent).toContain('No sessions yet');
   });
 
-  it('should apply selected class and indicator when activeId matches', async () => {
+  it('should apply selected class when activeId matches', async () => {
     fixture.componentRef.setInput('activeId', '1');
     fixture.detectChanges();
     await fixture.whenStable();
@@ -65,11 +65,9 @@ describe('SessionsPanel', () => {
     const rows = fixture.nativeElement.querySelectorAll('.session-row');
     expect(rows[0].classList.contains('selected')).toBe(true);
     expect(rows[0].getAttribute('aria-selected')).toBe('true');
-    expect(rows[0].querySelector('.indicator-icon')).toBeTruthy();
 
     expect(rows[1].classList.contains('selected')).toBe(false);
     expect(rows[1].getAttribute('aria-selected')).toBe('false');
-    expect(rows[1].querySelector('.indicator-icon')).toBeFalsy();
   });
 
   it('should emit select output on row click', () => {

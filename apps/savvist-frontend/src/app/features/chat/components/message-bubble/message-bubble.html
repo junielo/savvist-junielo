@@ -4,7 +4,7 @@
   [class.assistant]="message().role === 'assistant'"
 >
   <div class="bubble">
-    <div class="content">{{ message().content }}@if (message().status === 'streaming') {<span class="typing-cursor"></span>}</div>
+    <div class="content" [innerHTML]="parsedContent"></div>@if (message().status === 'streaming') {<span class="typing-cursor"></span>}
     @if (message().status === 'error') {
       <div class="error-container">
         <span class="error-text">Failed to generate response.</span>

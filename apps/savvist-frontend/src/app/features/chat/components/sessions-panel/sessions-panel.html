@@ -53,12 +53,6 @@
         (keyup.space)="onSelect(session.id)"
         (dblclick)="startRename(session.id, session.title, $event)"
       >
-        <div class="row-indicator">
-          @if (session.id === activeId()) {
-            <mat-icon class="material-symbols-outlined indicator-icon" aria-hidden="true">play_arrow</mat-icon>
-          }
-        </div>
-
         @if (editingId() === session.id) {
           <input
             #renameInput

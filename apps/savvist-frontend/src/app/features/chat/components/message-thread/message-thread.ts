@@ -26,6 +26,7 @@ export class MessageThread {
   readonly scrollContainer = viewChild<ElementRef<HTMLElement>>('scrollContainer');
 
   constructor() {
+    let lastFirstMsgId: string | undefined = undefined;
     afterRenderEffect(() => {
       // Access messages() to track changes
       const currentMessages = this.messages();
@@ -34,10 +35,15 @@ export class MessageThread {
 
       const threshold = 80;
       const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
+      const firstMsgId = currentMessages[0]?.id;
+      const isSessionSwitch = firstMsgId !== lastFirstMsgId;
 
-      if (isNearBottom || currentMessages.length <= 1) {
-        el.scrollTop = el.scrollHeight;
+      if (isNearBottom || isSessionSwitch || currentMessages.length <= 1) {
+        requestAnimationFrame(() => {
+          el.scrollTop = el.scrollHeight;
+        });
       }
+      lastFirstMsgId = firstMsgId;
     });
   }
 
