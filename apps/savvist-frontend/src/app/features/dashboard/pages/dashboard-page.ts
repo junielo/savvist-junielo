@@ -28,7 +28,10 @@ export class DashboardPage {
   protected readonly isLoadingPendingPayables = this.dashboardService.isLoadingPendingPayables;
   protected readonly pendingPayablesError = this.dashboardService.pendingPayablesError;
 
-  protected onMarkDone(payableId: string): void {
+  protected onMarkDone(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    payableId: string,
+  ): void {
     this.dashboardService.reload();
   }
 

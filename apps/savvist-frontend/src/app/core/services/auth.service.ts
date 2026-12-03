@@ -6,10 +6,10 @@ import { UserModel } from '../models/user';
 import {
   AuthMessageResponse,
   AuthResponseDto,
-  ForgotPasswordRequest,
   LoginRequest,
   RegisterRequest,
   ResetPasswordRequest,
+  UserDto,
   toUser,
 } from '../models/auth';
 
@@ -128,9 +128,9 @@ export class AuthService {
 
   async fetchMe(): Promise<UserModel> {
     const res = await firstValueFrom(
-      this.http.get<{ _id: string; [key: string]: unknown }>('/api/auth/me'),
+      this.http.get<UserDto>('/api/auth/me'),
     );
-    const user = toUser(res as any);
+    const user = toUser(res);
     this.currentUser.set(user);
     return user;
   }

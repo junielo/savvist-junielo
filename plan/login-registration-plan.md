@@ -305,7 +305,7 @@ SMTP_FROM="Savvist <your-verified-sender@example.com>"
 
 ---
 
-## Phase 3: Frontend Auth Views, TopBar Integration & Routing
+## Phase 3: Frontend Auth Views, TopBar Integration & Routing (Completed)
 
 ### Agent 2 (Frontend Track - Continued)
 **Goal**: Build Angular Material standalone auth pages (OnPush, Reactive Forms, scrollable layout shell), wire lazy-loaded routes, integrate logout into `TopBar` using `SharedDialog`, and add/update unit tests.
