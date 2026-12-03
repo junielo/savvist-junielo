@@ -6,6 +6,7 @@ export interface ApiErrorBody {
   timestamp?: string;
   /** Only present on the 409 from PUT /entry-records/:day */
   conflicts?: unknown[];
+  code?: string;
 }
 
 export class ApiError extends Error {
@@ -24,6 +25,14 @@ export class ApiError extends Error {
 
   get isConflict(): boolean {
     return this.status === 409;
+  }
+
+  get isUnauthorized(): boolean {
+    return this.status === 401;
+  }
+
+  get code(): string | undefined {
+    return this.body?.code;
   }
 
   get conflicts(): unknown[] {

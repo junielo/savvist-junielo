@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { RecordLogService } from './record-log.service';
-import { effect, Injector, runInInjectionContext } from '@angular/core';
+import { effect, Injector, runInInjectionContext, signal } from '@angular/core';
+import { AuthService } from '../../../core/services/auth.service';
 
 describe('RecordLogService', () => {
   let service: RecordLogService;
@@ -15,6 +16,10 @@ describe('RecordLogService', () => {
         RecordLogService,
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: { isAuthenticated: signal(true) },
+        },
       ],
     });
 

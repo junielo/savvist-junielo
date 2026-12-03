@@ -236,7 +236,7 @@ SMTP_FROM="Savvist <your-verified-sender@example.com>"
 
 ---
 
-## Phase 2: Frontend Auth State, Interceptor & Guards
+## Phase 2: Frontend Auth State, Interceptor & Guards (Completed)
 
 ### Agent 2 (Frontend Track)
 **Goal**: Implement signal-based authentication state, Bearer token HTTP interceptor, error code parsing, gated `httpResource` loading, route guards, and session lifecycle in `apps/savvist-frontend` following Angular 22 conventions (`@Service()`, `httpResource`, `core/http/`).

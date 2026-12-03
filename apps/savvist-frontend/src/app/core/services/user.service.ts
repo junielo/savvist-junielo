@@ -1,6 +1,7 @@
 import { computed, inject, Service } from '@angular/core';
 import { HttpClient, httpResource } from '@angular/common/http';
 import { UserModel } from '../models/user';
+import { AuthService } from './auth.service';
 import { firstValueFrom } from 'rxjs';
 
 interface UserDto extends Omit<UserModel, 'id'> {
@@ -12,9 +13,13 @@ const toUser = ({ _id, ...rest }: UserDto): UserModel => ({ ...rest, id: _id });
 @Service()
 export class UserService {
   private readonly http = inject(HttpClient);
-  private readonly resource = httpResource<UserModel>(() => '/api/user', {
-    parse: (raw) => toUser(raw as UserDto),
-  });
+  private readonly authService = inject(AuthService);
+  private readonly resource = httpResource<UserModel>(
+    () => (this.authService.isAuthenticated() ? '/api/user' : undefined),
+    {
+      parse: (raw) => toUser(raw as UserDto),
+    },
+  );
 
   readonly user = computed(() =>
     this.resource.hasValue() ? this.resource.value() : undefined,

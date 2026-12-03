@@ -1,6 +1,7 @@
 import { inject, Service } from '@angular/core';
 import { HttpClient, httpResource } from '@angular/common/http';
 import { ExpenseModel, CreateExpenseDto, UpdateExpenseDto } from '../models/expense.model';
+import { AuthService } from '../../../core/services/auth.service';
 import { firstValueFrom } from 'rxjs';
 
 interface ExpenseDto extends Omit<ExpenseModel, 'id'> {
@@ -12,11 +13,15 @@ const toExpense = ({ _id, ...rest }: ExpenseDto): ExpenseModel => ({ ...rest, id
 @Service()
 export class ExpenseService {
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
 
-  private readonly resource = httpResource<ExpenseModel[]>(() => '/api/expenses', {
-    defaultValue: [],
-    parse: (raw) => (raw as ExpenseDto[]).map(toExpense),
-  });
+  private readonly resource = httpResource<ExpenseModel[]>(
+    () => (this.authService.isAuthenticated() ? '/api/expenses' : undefined),
+    {
+      defaultValue: [],
+      parse: (raw) => (raw as ExpenseDto[]).map(toExpense),
+    },
+  );
 
   readonly expenses = this.resource.value;
   readonly isLoading = this.resource.isLoading;

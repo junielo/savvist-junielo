@@ -2,6 +2,7 @@ import { inject, Service } from '@angular/core';
 import { HttpClient, httpResource } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { WishlistListItemModel } from '../models/wishlist-list-item';
+import { AuthService } from '../../../core/services/auth.service';
 
 export interface WishlistDto {
   _id: string;
@@ -87,11 +88,15 @@ export const toWishlistModel = (
 @Service()
 export class WishlistService {
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
 
-  private readonly resource = httpResource<WishlistListItemModel[]>(() => '/api/wishlist', {
-    defaultValue: [],
-    parse: (raw) => (raw as WishlistDto[]).map(toWishlistModel),
-  });
+  private readonly resource = httpResource<WishlistListItemModel[]>(
+    () => (this.authService.isAuthenticated() ? '/api/wishlist' : undefined),
+    {
+      defaultValue: [],
+      parse: (raw) => (raw as WishlistDto[]).map(toWishlistModel),
+    },
+  );
 
   readonly wishlist = this.resource.value;
   readonly isLoading = this.resource.isLoading;

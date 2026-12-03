@@ -1,6 +1,7 @@
 import { inject, Service } from '@angular/core';
 import { HttpClient, HttpParams, httpResource } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../../../core/services/auth.service';
 
 export interface DailyMetricDto {
   _id: string;
@@ -85,29 +86,42 @@ export const toPendingPayableModel = (dto: PendingPayableDto): PendingPayableMod
 @Service()
 export class DashboardService {
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
 
   // Summary / Latest metric resource
-  private readonly summaryResource = httpResource<DailyMetricModel | null>(() => '/api/dashboard/summary', {
-    defaultValue: null,
-    parse: (raw) => (raw ? toDailyMetricModel(raw as DailyMetricDto) : null),
-  });
+  private readonly summaryResource = httpResource<DailyMetricModel | null>(
+    () => (this.authService.isAuthenticated() ? '/api/dashboard/summary' : undefined),
+    {
+      defaultValue: null,
+      parse: (raw) => (raw ? toDailyMetricModel(raw as DailyMetricDto) : null),
+    },
+  );
 
   // Trend resource (last 30 days)
-  private readonly trendResource = httpResource<DailyMetricModel[]>(() => '/api/dashboard/trend', {
-    defaultValue: [],
-    parse: (raw) => (raw as DailyMetricDto[]).map(toDailyMetricModel),
-  });
+  private readonly trendResource = httpResource<DailyMetricModel[]>(
+    () => (this.authService.isAuthenticated() ? '/api/dashboard/trend' : undefined),
+    {
+      defaultValue: [],
+      parse: (raw) => (raw as DailyMetricDto[]).map(toDailyMetricModel),
+    },
+  );
 
   // Allowance resource
-  private readonly allowanceResource = httpResource<TodaysAllowanceResult | null>(() => '/api/daily-metrics/allowance', {
-    defaultValue: null,
-  });
+  private readonly allowanceResource = httpResource<TodaysAllowanceResult | null>(
+    () => (this.authService.isAuthenticated() ? '/api/daily-metrics/allowance' : undefined),
+    {
+      defaultValue: null,
+    },
+  );
 
   // Pending payables resource
-  private readonly pendingPayablesResource = httpResource<PendingPayableModel[]>(() => '/api/expenses/pending-payables', {
-    defaultValue: [],
-    parse: (raw) => (raw as PendingPayableDto[]).map(toPendingPayableModel),
-  });
+  private readonly pendingPayablesResource = httpResource<PendingPayableModel[]>(
+    () => (this.authService.isAuthenticated() ? '/api/expenses/pending-payables' : undefined),
+    {
+      defaultValue: [],
+      parse: (raw) => (raw as PendingPayableDto[]).map(toPendingPayableModel),
+    },
+  );
 
   readonly summary = this.summaryResource.value;
   readonly isLoadingSummary = this.summaryResource.isLoading;

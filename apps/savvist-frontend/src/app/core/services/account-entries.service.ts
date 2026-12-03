@@ -1,6 +1,7 @@
 import { inject, Service } from '@angular/core';
 import { HttpClient, httpResource } from '@angular/common/http';
 import { AccountEntryModel, AccountEntryType } from '../models/account-entry';
+import { AuthService } from './auth.service';
 import { firstValueFrom } from 'rxjs';
 
 interface AccountEntryDto extends Omit<AccountEntryModel, 'id'> {
@@ -12,11 +13,15 @@ const toAccountEntry = ({ _id, ...rest }: AccountEntryDto): AccountEntryModel =>
 @Service()
 export class AccountEntriesService {
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
 
-  private readonly resource = httpResource<AccountEntryModel[]>(() => '/api/account-entries', {
-    defaultValue: [],
-    parse: (raw) => (raw as AccountEntryDto[]).map(toAccountEntry),
-  });
+  private readonly resource = httpResource<AccountEntryModel[]>(
+    () => (this.authService.isAuthenticated() ? '/api/account-entries' : undefined),
+    {
+      defaultValue: [],
+      parse: (raw) => (raw as AccountEntryDto[]).map(toAccountEntry),
+    },
+  );
 
   readonly entries = this.resource.value;
   readonly isLoading = this.resource.isLoading;

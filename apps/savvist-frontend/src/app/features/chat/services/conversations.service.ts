@@ -2,6 +2,7 @@ import { inject, Service } from '@angular/core';
 import { HttpClient, httpResource } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ChatSession } from '../models/chat-session';
+import { AuthService } from '../../../core/services/auth.service';
 
 export interface ConversationDto {
   _id: string;
@@ -28,11 +29,15 @@ export const toChatSession = (dto: ConversationDto): ChatSession => ({
 @Service()
 export class ConversationsService {
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
 
-  private readonly resource = httpResource<ChatSession[]>(() => '/api/conversations', {
-    defaultValue: [],
-    parse: (raw) => (raw as ConversationDto[]).map(toChatSession),
-  });
+  private readonly resource = httpResource<ChatSession[]>(
+    () => (this.authService.isAuthenticated() ? '/api/conversations' : undefined),
+    {
+      defaultValue: [],
+      parse: (raw) => (raw as ConversationDto[]).map(toChatSession),
+    },
+  );
 
   readonly conversations = this.resource.value;
   readonly isLoading = this.resource.isLoading;

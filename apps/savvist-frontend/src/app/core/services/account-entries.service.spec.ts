@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountEntriesService } from './account-entries.service';
-import { effect, Injector, runInInjectionContext } from '@angular/core';
+import { effect, Injector, runInInjectionContext, signal } from '@angular/core';
+import { AuthService } from './auth.service';
 
 describe('AccountEntriesService', () => {
   let service: AccountEntriesService;
@@ -15,6 +16,10 @@ describe('AccountEntriesService', () => {
         AccountEntriesService,
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: { isAuthenticated: signal(true) },
+        },
       ],
     });
 
