@@ -1,0 +1,68 @@
+<div class="auth-container">
+  <mat-card class="auth-card">
+    <mat-card-header>
+      <mat-card-title>Sign In to Savvist</mat-card-title>
+    </mat-card-header>
+
+    <mat-card-content>
+      @if (errorMessage()) {
+        <div class="error-banner">
+          <span>{{ errorMessage() }}</span>
+          @if (isEmailNotVerified()) {
+            <div class="resend-row">
+              <button mat-stroked-button color="primary" [disabled]="isResending()" (click)="resendVerification()">
+                @if (isResending()) {
+                  <mat-spinner diameter="20"></mat-spinner>
+                } @else {
+                  Resend confirmation email
+                }
+              </button>
+            </div>
+          }
+        </div>
+      }
+
+      @if (resendSuccessMessage()) {
+        <div class="success-banner" style="background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px;">
+          {{ resendSuccessMessage() }}
+        </div>
+      }
+
+      <form [formGroup]="loginForm" (ngSubmit)="onSubmit()">
+        <mat-form-field appearance="outline">
+          <mat-label>Email</mat-label>
+          <input matInput type="email" formControlName="email" placeholder="you@example.com" autocomplete="email" required />
+          @if (loginForm.get('email')?.hasError('required') && loginForm.get('email')?.touched) {
+            <mat-error>Email is required</mat-error>
+          } @else if (loginForm.get('email')?.hasError('email') && loginForm.get('email')?.touched) {
+            <mat-error>Please enter a valid email address</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Password</mat-label>
+          <input matInput [type]="hidePassword() ? 'password' : 'text'" formControlName="password" autocomplete="current-password" required />
+          <button mat-icon-button matSuffix type="button" (click)="hidePassword.set(!hidePassword())" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hidePassword()">
+            <mat-icon>{{ hidePassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+          @if (loginForm.get('password')?.hasError('required') && loginForm.get('password')?.touched) {
+            <mat-error>Password is required</mat-error>
+          }
+        </mat-form-field>
+
+        <button mat-flat-button color="primary" class="full-width-button" type="submit" [disabled]="loginForm.invalid || isLoading()">
+          @if (isLoading()) {
+            <mat-spinner diameter="24"></mat-spinner>
+          } @else {
+            Sign In
+          }
+        </button>
+      </form>
+
+      <div class="auth-links">
+        <a routerLink="/register">Create account</a>
+        <a routerLink="/forgot-password">Forgot password?</a>
+      </div>
+    </mat-card-content>
+  </mat-card>
+</div>

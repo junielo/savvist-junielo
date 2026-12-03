@@ -1,9 +1,6 @@
 <mat-toolbar class="elevated-toolbar">
   <span>{{ pageTitle() }}</span>
   <span class="example-spacer"></span>
-  @if (user(); as u1) {
-
-  }
   @if (user(); as u) {
     @if (u.isUnemployed) {
       <button (click)="openUserProfileDialog()" matButton> <mat-icon>edit</mat-icon> <span>Update Salary</span></button>
@@ -14,4 +11,8 @@
     <button matButton disabled>PHP …</button>
   }
   <button matButton (click)="openAddEntryDialog()">+ Add Amounts</button>
+  <button matButton (click)="openLogoutDialog()" title="Log Out" aria-label="Log Out">
+    <mat-icon>logout</mat-icon>
+    <span>Log Out</span>
+  </button>
 </mat-toolbar>

@@ -8,8 +8,10 @@ import { DecimalPipe } from '@angular/common';
 import { filter, map } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { UserService } from '../../services/user.service';
+import { AuthService } from '../../services/auth.service';
 import { CreateEntryDialog } from '../dialogs/create-entry-dialog/create-entry-dialog';
 import { UserProfileDialog } from '../dialogs/user-profile-dialog/user-profile-dialog';
+import { SharedDialog } from '../../../shared/layout/shared-dialog/shared-dialog';
 
 @Component({
   imports: [
@@ -26,6 +28,7 @@ import { UserProfileDialog } from '../dialogs/user-profile-dialog/user-profile-d
 export class TopBar {
   private readonly router = inject(Router);
   private readonly userService = inject(UserService);
+  protected readonly authService = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   protected readonly user = this.userService.user;
   protected readonly isLoading = this.userService.isLoading;
@@ -66,5 +69,19 @@ export class TopBar {
       .subscribe((saved) => {
         if (saved) this.userService.reload();
       });
+  }
+
+  protected openLogoutDialog(): void {
+    this.dialog.open(SharedDialog, {
+      disableClose: true,
+      width: '400px',
+      data: {
+        type: 'Confirmation',
+        title: 'Log Out',
+        message: 'Are you sure you want to log out?',
+        confirmText: 'Log Out',
+        callback: () => this.authService.logout({ navigate: true }),
+      },
+    });
   }
 }

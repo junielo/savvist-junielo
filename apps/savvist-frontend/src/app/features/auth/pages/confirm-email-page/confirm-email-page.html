@@ -1,0 +1,34 @@
+<div class="auth-container">
+  <mat-card class="auth-card">
+    <mat-card-header>
+      <mat-card-title>Email Confirmation</mat-card-title>
+    </mat-card-header>
+
+    <mat-card-content>
+      @if (state() === 'missing-token') {
+        <div class="status-content">
+          <mat-icon class="error-icon">error_outline</mat-icon>
+          <p>Missing verification token. Please check your confirmation link.</p>
+          <button mat-flat-button color="primary" class="full-width-button" routerLink="/login">Go to Login</button>
+        </div>
+      } @else if (state() === 'verifying') {
+        <div class="status-content">
+          <mat-spinner diameter="48"></mat-spinner>
+          <p>Verifying your email address...</p>
+        </div>
+      } @else if (state() === 'success') {
+        <div class="status-content">
+          <mat-icon class="success-icon">check_circle_outline</mat-icon>
+          <p>{{ successMessage() }}</p>
+          <button mat-flat-button color="primary" class="full-width-button" routerLink="/login">Go to Login</button>
+        </div>
+      } @else if (state() === 'error') {
+        <div class="status-content">
+          <mat-icon class="error-icon">highlight_off</mat-icon>
+          <p>{{ errorMessage() }}</p>
+          <button mat-flat-button color="primary" class="full-width-button" routerLink="/login">Go to Login</button>
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+</div>
