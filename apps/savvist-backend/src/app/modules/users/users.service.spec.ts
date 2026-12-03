@@ -17,9 +17,8 @@ describe('UsersService', () => {
 
   beforeEach(async () => {
     mockUserModel = {
-      estimatedDocumentCount: jest.fn().mockResolvedValue(1),
-      findOne: jest.fn(),
       findById: jest.fn(),
+      findOne: jest.fn(),
       create: jest.fn(),
     };
 
@@ -57,7 +56,7 @@ describe('UsersService', () => {
     expect(service).toBeDefined();
   });
 
-  describe('updateCurrent - base salary logging', () => {
+  describe('updateUser - base salary logging', () => {
     it('(a) first salary change gives created action and correct log data', async () => {
       const mockUserDoc = {
         _id: userId,
@@ -68,13 +67,12 @@ describe('UsersService', () => {
       };
 
       const mockQuery = {
-        sort: jest.fn().mockReturnThis(),
         session: jest.fn().mockResolvedValue(mockUserDoc),
       };
-      mockUserModel.findOne.mockReturnValue(mockQuery);
+      mockUserModel.findById.mockReturnValue(mockQuery);
       mockRecordLogsService.findOne.mockResolvedValue(null); // No previous salary log
 
-      await service.updateCurrent({ baseSalary: 50000 });
+      await service.updateUser(userId, { baseSalary: 50000 });
 
       expect(mockRecordLogsService.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -101,13 +99,12 @@ describe('UsersService', () => {
       };
 
       const mockQuery = {
-        sort: jest.fn().mockReturnThis(),
         session: jest.fn().mockResolvedValue(mockUserDoc),
       };
-      mockUserModel.findOne.mockReturnValue(mockQuery);
+      mockUserModel.findById.mockReturnValue(mockQuery);
       mockRecordLogsService.findOne.mockResolvedValue({ _id: new Types.ObjectId() }); // Existing log
 
-      await service.updateCurrent({ baseSalary: 60000 });
+      await service.updateUser(userId, { baseSalary: 60000 });
 
       expect(mockRecordLogsService.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -134,13 +131,12 @@ describe('UsersService', () => {
       };
 
       const mockQuery = {
-        sort: jest.fn().mockReturnThis(),
         session: jest.fn().mockResolvedValue(mockUserDoc),
       };
-      mockUserModel.findOne.mockReturnValue(mockQuery);
+      mockUserModel.findById.mockReturnValue(mockQuery);
       mockRecordLogsService.findOne.mockResolvedValue({ _id: new Types.ObjectId() });
 
-      await service.updateCurrent({ isUnemployed: true, baseSalary: 30000 });
+      await service.updateUser(userId, { isUnemployed: true, baseSalary: 30000 });
 
       expect(mockUserDoc.baseSalary).toBe(0);
       expect(mockRecordLogsService.create).toHaveBeenCalledWith(
@@ -165,12 +161,11 @@ describe('UsersService', () => {
       };
 
       const mockQuery = {
-        sort: jest.fn().mockReturnThis(),
         session: jest.fn().mockResolvedValue(mockUserDoc),
       };
-      mockUserModel.findOne.mockReturnValue(mockQuery);
+      mockUserModel.findById.mockReturnValue(mockQuery);
 
-      await service.updateCurrent({ salaryDay1: 20 });
+      await service.updateUser(userId, { salaryDay1: 20 });
 
       expect(mockRecordLogsService.create).not.toHaveBeenCalled();
     });
@@ -185,12 +180,11 @@ describe('UsersService', () => {
       };
 
       const mockQuery = {
-        sort: jest.fn().mockReturnThis(),
         session: jest.fn().mockResolvedValue(mockUserDoc),
       };
-      mockUserModel.findOne.mockReturnValue(mockQuery);
+      mockUserModel.findById.mockReturnValue(mockQuery);
 
-      await service.updateCurrent({ baseSalary: 50000 });
+      await service.updateUser(userId, { baseSalary: 50000 });
 
       expect(mockRecordLogsService.create).not.toHaveBeenCalled();
     });

@@ -43,7 +43,7 @@ Before implementation begins, both tracks must account for these concrete behavi
 
 ---
 
-## Phase 0: Shared Prerequisites & Dependencies
+## Phase 0: Shared Prerequisites & Dependencies (Completed)
 
 ### Dependencies to Install
 - **Runtime**: `@nestjs/jwt`, `nodemailer`, `@nestjs/throttler`
@@ -86,7 +86,7 @@ SMTP_FROM="Savvist <your-verified-sender@example.com>"
 
 ---
 
-## Phase 1: Backend Auth, Schema, Mail & Guard Upgrade
+## Phase 1: Backend Auth, Schema, Mail & Guard Upgrade (Completed)
 
 ### Agent 1 (Backend Track)
 **Goal**: Remove all backend seeders, extend `User` schema, implement `MailModule` and `AuthModule` (register, login, email confirmation, resend verification, email-link password reset, `/me`), and upgrade `CurrentUserGuard` + `UsersController` to enforce JWT authentication across all user-scoped endpoints.

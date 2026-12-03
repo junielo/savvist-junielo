@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './modules/users/users.module';
@@ -11,6 +12,7 @@ import { RecordLogsModule } from './modules/record-logs/record-logs.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DailyMetricsModule } from './modules/daily-metrics/daily-metrics.module';
 import { ChatModule } from './modules/chat/chat.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { DatabaseModule } from './database/database.module';
 import configuration from './config/configuration';
 import { validateEnv } from './config/env.validation';
@@ -24,6 +26,7 @@ import { validateEnv } from './config/env.validation';
       cache: true,
     }),
     DatabaseModule,
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 30 }]),
     UsersModule,
     AccountEntriesModule,
     EntryRecordsModule,
@@ -33,6 +36,7 @@ import { validateEnv } from './config/env.validation';
     DashboardModule,
     DailyMetricsModule,
     ChatModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],

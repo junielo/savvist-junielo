@@ -14,6 +14,30 @@ export class User {
   @Prop({ select: false })
   passwordHash?: string;
 
+  @Prop({ required: true, default: false })
+  isEmailVerified!: boolean;
+
+  @Prop({ select: false })
+  emailVerificationTokenHash?: string;
+
+  @Prop({ select: false })
+  emailVerificationExpires?: Date;
+
+  @Prop({ select: false })
+  emailVerificationLastSentAt?: Date;
+
+  @Prop({ select: false })
+  passwordResetTokenHash?: string;
+
+  @Prop({ select: false })
+  passwordResetExpires?: Date;
+
+  @Prop({ select: false })
+  passwordResetLastSentAt?: Date;
+
+  @Prop({ required: true, default: 0 })
+  tokenVersion!: number;
+
   @Prop({
     required: true,
     default: 0,

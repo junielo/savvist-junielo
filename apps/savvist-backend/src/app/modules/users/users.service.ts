@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -7,7 +7,7 @@ import { TransactionService } from '../../database/transaction.service';
 import { RecordLogsService } from '../record-logs/record-logs.service';
 
 @Injectable()
-export class UsersService implements OnModuleInit {
+export class UsersService {
   private readonly logger = new Logger(UsersService.name);
 
   constructor(
@@ -16,20 +16,16 @@ export class UsersService implements OnModuleInit {
     private readonly recordLogsService: RecordLogsService,
   ) {}
 
-  // Single-user app for now: create "John Doe" on first start (DATABASE.md section 11).
-  async onModuleInit() {
-    if ((await this.userModel.estimatedDocumentCount()) > 0) return;
-    await this.userModel.create({
-      displayName: 'John Doe',
-    });
-    this.logger.log('Seeded default user');
-  }
-
-  // TODO: replace with the current-user guard (lookup by id) later.
-  async findCurrent(): Promise<UserDocument> {
-    const user = await this.userModel.findOne().sort({ createdAt: 1 });
-    if (!user) throw new NotFoundException('User not found');
-    return user;
+  toSanitizedUser(user: UserDocument) {
+    const obj = user.toObject();
+    delete obj.passwordHash;
+    delete obj.emailVerificationTokenHash;
+    delete obj.emailVerificationExpires;
+    delete obj.emailVerificationLastSentAt;
+    delete obj.passwordResetTokenHash;
+    delete obj.passwordResetExpires;
+    delete obj.passwordResetLastSentAt;
+    return obj;
   }
 
   async findById(id: Types.ObjectId): Promise<UserDocument> {
@@ -38,18 +34,37 @@ export class UsersService implements OnModuleInit {
     return user;
   }
 
+  async findByIdOrNull(id: Types.ObjectId): Promise<UserDocument | null> {
+    return this.userModel.findById(id);
+  }
+
+  async findByEmailWithSecrets(email: string): Promise<UserDocument | null> {
+    return this.userModel
+      .findOne({ email })
+      .select('+passwordHash +emailVerificationLastSentAt +passwordResetLastSentAt');
+  }
+
+  async findByVerificationTokenHash(tokenHash: string): Promise<UserDocument | null> {
+    return this.userModel
+      .findOne({
+        emailVerificationTokenHash: tokenHash,
+        emailVerificationExpires: { $gt: new Date() },
+      })
+      .select('+emailVerificationTokenHash +emailVerificationExpires');
+  }
+
+  async findByPasswordResetTokenHash(tokenHash: string): Promise<UserDocument | null> {
+    return this.userModel
+      .findOne({
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpires: { $gt: new Date() },
+      })
+      .select('+passwordResetTokenHash +passwordResetExpires');
+  }
+
   async updateUser(userId: Types.ObjectId, dto: UpdateUserDto): Promise<UserDocument> {
     return this.transactionService.run(async (session) => {
-      let user: UserDocument | null = null;
-      if (userId && typeof this.userModel.findById === 'function') {
-        const query = this.userModel.findById(userId);
-        if (query && typeof query.session === 'function') {
-          user = await query.session(session);
-        }
-      }
-      if (!user) {
-        user = await this.userModel.findOne().sort({ createdAt: 1 }).session(session);
-      }
+      const user = await this.userModel.findById(userId).session(session);
       if (!user) throw new NotFoundException('User not found');
 
       const oldBaseSalary = user.baseSalary;
@@ -58,7 +73,6 @@ export class UsersService implements OnModuleInit {
       if (dto.salaryDay1 !== undefined) user.salaryDay1 = dto.salaryDay1;
       if (dto.salaryDay2 !== undefined) user.salaryDay2 = dto.salaryDay2;
 
-      // Rule: unemployed forces baseSalary = 0
       const isUnemployed = dto.isUnemployed ?? user.isUnemployed;
       user.isUnemployed = isUnemployed;
       const newBaseSalary = isUnemployed ? 0 : (dto.baseSalary ?? user.baseSalary);
@@ -98,9 +112,5 @@ export class UsersService implements OnModuleInit {
 
       return user;
     });
-  }
-
-  async updateCurrent(dto: UpdateUserDto): Promise<UserDocument> {
-    return this.updateUser(undefined as any, dto);
   }
 }
