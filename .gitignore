@@ -50,7 +50,6 @@ Thumbs.db
 .nx/workspace-data
 .nx/migrate-runs
 .env
-GEMINI.md
 skills-lock.json
 .agents
 .gemini
@@ -59,8 +58,6 @@ skills-lock.json
 .angular
 # LangGraph API
 .langgraph_api
-/plan
-/plans
 /docs/superpowers
 
 # Observability logs
