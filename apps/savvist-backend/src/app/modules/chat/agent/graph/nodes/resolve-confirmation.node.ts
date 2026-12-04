@@ -1,4 +1,4 @@
-import { HumanMessage, type BaseMessage } from '@langchain/core/messages';
+import { HumanMessage, AIMessage, type BaseMessage } from '@langchain/core/messages';
 import { AgentStateType } from '../agent.state';
 import { ObservabilityService } from '../../observability/observability.service';
 import { PendingActionSchema, type PendingAction } from '../pending-action.schema';
@@ -54,6 +54,10 @@ export function resolveConfirmationNodeFactory(deps: ResolveConfirmationDeps = {
           ...action,
           resolution: 'cancel',
         },
+        messages: [
+          ...state.messages,
+          new AIMessage('That confirmation request has expired. Let me know if you would like to start a new request.'),
+        ],
       };
     }
 
@@ -66,15 +70,15 @@ export function resolveConfirmationNodeFactory(deps: ResolveConfirmationDeps = {
         const jevRes = await deps.jevClient.resolveConfirmationResponse(userText, action.description);
         resolution = jevRes.resolution;
       } catch {
-        // Fall back to default new_request if Jev throws
-        resolution = 'new_request';
+        // Fall back to deny if Jev throws
+        resolution = 'deny';
       }
     }
 
     return {
       pending_action: {
         ...action,
-        resolution: resolution ?? 'new_request',
+        resolution: resolution ?? 'deny',
       },
     };
   };

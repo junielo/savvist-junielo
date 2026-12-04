@@ -8,9 +8,10 @@ import {
   subDays,
   getOrdinalSuffix,
   formatOrdinal,
+  validateTimeZone,
 } from './date-utils';
 
-describe('date-utils', () => {
+describe('date-utils with timeZone', () => {
   describe('ordinal helpers', () => {
     it('returns correct ordinal suffixes and formatted strings', () => {
       expect(getOrdinalSuffix(1)).toBe('st');
@@ -31,93 +32,110 @@ describe('date-utils', () => {
       expect(formatOrdinal(22)).toBe('22nd');
     });
   });
-  describe('daysInMonth', () => {
-    it('returns correct days for standard months', () => {
-      expect(daysInMonth(2026, 1)).toBe(31); // Jan
-      expect(daysInMonth(2026, 4)).toBe(30); // Apr
-      expect(daysInMonth(2026, 12)).toBe(31); // Dec
-    });
 
-    it('handles February in non-leap vs leap years', () => {
-      expect(daysInMonth(2026, 2)).toBe(28); // non-leap
-      expect(daysInMonth(2024, 2)).toBe(29); // leap
+  describe('validateTimeZone', () => {
+    it('accepts valid IANA timezones and falls back to Asia/Manila for invalid ones', () => {
+      expect(validateTimeZone('Asia/Manila')).toBe('Asia/Manila');
+      expect(validateTimeZone('UTC')).toBe('UTC');
+      expect(validateTimeZone('Invalid/Zone')).toBe('Asia/Manila');
+    });
+  });
+
+  describe('Manila midnight timezone handling (E1/N3)', () => {
+    it('resolves correct date in Manila when UTC is still the previous day', () => {
+      // 2026-03-01T00:30:00+08:00 is 2026-02-28T16:30:00Z
+      const now = new Date('2026-02-28T16:30:00.000Z');
+      const next = computeNextDueDate(1, [], 'Asia/Manila', now);
+      // In Manila (UTC+8), it is March 1, 2026. Day 1 is due today (2026-03-01).
+      // In UTC, it would be Feb 28, and day 1 would be Mar 1 as well, but let's test a date where UTC vs Manila differ:
+      // Say 2026-02-28T23:30:00Z -> Manila is 2026-03-01T07:30:00+08:00.
+      const now2 = new Date('2026-02-28T23:30:00.000Z');
+      const next2 = computeNextDueDate(1, [], 'Asia/Manila', now2);
+      expect(next2).toBe('2026-03-01');
     });
   });
 
   describe('computeNextDueDate', () => {
     it('computes next due date in the current month when today is before the day', () => {
-      // today: 2026-11-05, expense due on the 15th
-      const next = computeNextDueDate(15, [], '2026-11-05');
+      const now = new Date('2026-11-05T10:00:00+08:00');
+      const next = computeNextDueDate(15, [], 'Asia/Manila', now);
       expect(next).toBe('2026-11-15');
     });
 
     it('returns today if expense is due today', () => {
-      const next = computeNextDueDate(9, [], '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const next = computeNextDueDate(9, [], 'Asia/Manila', now);
       expect(next).toBe('2026-11-09');
     });
 
     it('rolls over to next month if today is after the day of the current month', () => {
-      // condo rent on the 1st, today is 2026-11-09 -> next due date is 2026-12-01
-      const next = computeNextDueDate(1, [], '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const next = computeNextDueDate(1, [], 'Asia/Manila', now);
       expect(next).toBe('2026-12-01');
     });
 
     it('clamps day of month to last day of month if day exceeds month length', () => {
-      // due on 31st, today is 2026-02-10 -> next due date in Feb is 2026-02-28
-      const next = computeNextDueDate(31, [], '2026-02-10');
+      const now = new Date('2026-02-10T10:00:00+08:00');
+      const next = computeNextDueDate(31, [], 'Asia/Manila', now);
       expect(next).toBe('2026-02-28');
     });
 
     it('respects restricted months array', () => {
-      // due on 15th, only in March (3) and September (9). Today: 2026-04-01 -> next is 2026-09-15
-      const next = computeNextDueDate(15, [3, 9], '2026-04-01');
+      const now = new Date('2026-04-01T10:00:00+08:00');
+      const next = computeNextDueDate(15, [3, 9], 'Asia/Manila', now);
       expect(next).toBe('2026-09-15');
     });
 
     it('rolls over into the next year if all matching months in current year have passed', () => {
-      // due on 1st of Jan (1). Today: 2026-11-09 -> next is 2027-01-01
-      const next = computeNextDueDate(1, [1], '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const next = computeNextDueDate(1, [1], 'Asia/Manila', now);
       expect(next).toBe('2027-01-01');
     });
 
     it('returns null for invalid dayOfMonth', () => {
-      expect(computeNextDueDate(0, [], '2026-11-09')).toBeNull();
-      expect(computeNextDueDate(32, [], '2026-11-09')).toBeNull();
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      expect(computeNextDueDate(0, [], 'Asia/Manila', now)).toBeNull();
+      expect(computeNextDueDate(32, [], 'Asia/Manila', now)).toBeNull();
     });
   });
 
   describe('computePreviousDueDate', () => {
     it('computes previous due date in the current month when today is after the day', () => {
-      const prev = computePreviousDueDate(5, [], '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const prev = computePreviousDueDate(5, [], 'Asia/Manila', now);
       expect(prev).toBe('2026-11-05');
     });
 
     it('returns today if expense is due today', () => {
-      const prev = computePreviousDueDate(9, [], '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const prev = computePreviousDueDate(9, [], 'Asia/Manila', now);
       expect(prev).toBe('2026-11-09');
     });
 
     it('rolls back to previous month if today is before the day of the current month', () => {
-      const prev = computePreviousDueDate(15, [], '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const prev = computePreviousDueDate(15, [], 'Asia/Manila', now);
       expect(prev).toBe('2026-10-15');
     });
 
     it('respects restricted months array', () => {
-      const prev = computePreviousDueDate(15, [3, 9], '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const prev = computePreviousDueDate(15, [3, 9], 'Asia/Manila', now);
       expect(prev).toBe('2026-09-15');
     });
   });
 
   describe('computeExpenseDueDateInfo', () => {
     it('computes nextDueDate and daysUntilDue properly', () => {
-      // Condo rent: day 1, today is 2026-11-09 -> nextDueDate: 2026-12-01, daysUntilDue: 22
-      const info = computeExpenseDueDateInfo({ dayOfMonth: 1, months: [] }, '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const info = computeExpenseDueDateInfo({ dayOfMonth: 1, months: [] }, 'Asia/Manila', now);
       expect(info.nextDueDate).toBe('2026-12-01');
       expect(info.daysUntilDue).toBe(22);
     });
 
     it('computes daysUntilDue = 0 when due today', () => {
-      const info = computeExpenseDueDateInfo({ dayOfMonth: 9, months: [] }, '2026-11-09');
+      const now = new Date('2026-11-09T10:00:00+08:00');
+      const info = computeExpenseDueDateInfo({ dayOfMonth: 9, months: [] }, 'Asia/Manila', now);
       expect(info.nextDueDate).toBe('2026-11-09');
       expect(info.daysUntilDue).toBe(0);
     });

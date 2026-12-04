@@ -4,7 +4,7 @@ Plan for turning the chat assistant from a router (one message, one intent, one 
 
 Companion files: `CHAT_ASSISTANT.md`, `DATABASE.md`, `for_tool_calls.md` (the tool catalog).
 
-**Status (2026-12-03):** updated after the code checks (C1 to C10, E1, E2, N1 to N7) and the last decisions. Nothing is implemented yet. Phase 0 can start. All 18 decisions are answered (section 9). No code checks remain open (N8 was decided: the `prevTtlFund` baseline is counted from the saved day). Dev is a standalone database (N1b), so task 0.9 turns it into a single-node replica set before task 1.4. The unique priority index exists (C10), so task 1.3 replaces it. See section 10.
+**Status (2026-12-03):** Phase 0 and Phase 1 are completed and verified. Paused before Phase 2 per user instruction.
 
 **Contents**
 

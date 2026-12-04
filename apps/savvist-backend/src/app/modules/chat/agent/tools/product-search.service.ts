@@ -126,10 +126,10 @@ export class ProductSearchService {
       throw new Error('GOOGLE_API_KEY or GEMINI_API_KEY is required for product search');
     }
 
-    const modelName =
-      this.config.get<string>('GEMINI_MODEL') ??
-      process.env['GEMINI_MODEL'] ??
-      'gemini-2.5-flash';
+    const modelName = this.config.get<string>('PRODUCT_SEARCH_MODEL');
+    if (!modelName) {
+      throw new Error('PRODUCT_SEARCH_MODEL is required in configuration');
+    }
 
     return new ChatGoogle({
       model: modelName,

@@ -2,10 +2,28 @@
 // Pure date helpers. Dates are plain "YYYY-MM-DD" strings, so there is no time-of-day
 // or time-zone drift once "today" has been resolved in the user's time zone.
 
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function validateTimeZone(tz?: string): string {
+  if (tz && isValidTimeZone(tz)) {
+    return tz;
+  }
+  console.warn(`[DateUtils] Invalid or missing timeZone "${tz}", falling back to Asia/Manila`);
+  return 'Asia/Manila';
+}
+
 export function todayIn(timeZone: string, now: Date = new Date()): string {
+  const tz = validateTimeZone(timeZone);
   // en-CA formats as YYYY-MM-DD
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
+    timeZone: tz,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -50,10 +68,12 @@ export function daysInMonth(year: number, month: number): number {
 export function computeNextDueDate(
   dayOfMonth: number,
   months: number[] = [],
-  today: string = todayIn('UTC'),
+  timeZone: string,
+  now: Date = new Date(),
 ): string | null {
   if (dayOfMonth < 1 || dayOfMonth > 31) return null;
 
+  const today = todayIn(timeZone, now);
   const [currYear, currMonth] = today.split('-').map(Number);
   if (!currYear || !currMonth) return null;
 
@@ -87,10 +107,12 @@ export function computeNextDueDate(
 export function computePreviousDueDate(
   dayOfMonth: number,
   months: number[] = [],
-  today: string = todayIn('UTC'),
+  timeZone: string,
+  now: Date = new Date(),
 ): string | null {
   if (dayOfMonth < 1 || dayOfMonth > 31) return null;
 
+  const today = todayIn(timeZone, now);
   const [currYear, currMonth] = today.split('-').map(Number);
   if (!currYear || !currMonth) return null;
 
@@ -130,10 +152,12 @@ export interface DueDateInfo {
  */
 export function computeExpenseDueDateInfo(
   expense: { dayOfMonth: number; months?: number[] },
-  today: string,
+  timeZone: string,
+  now: Date = new Date(),
 ): DueDateInfo {
-  const nextDueDate = computeNextDueDate(expense.dayOfMonth, expense.months, today);
-  const previousDueDate = computePreviousDueDate(expense.dayOfMonth, expense.months, today);
+  const today = todayIn(timeZone, now);
+  const nextDueDate = computeNextDueDate(expense.dayOfMonth, expense.months, timeZone, now);
+  const previousDueDate = computePreviousDueDate(expense.dayOfMonth, expense.months, timeZone, now);
   const daysUntilDue = nextDueDate ? daysBetween(today, nextDueDate) : null;
   return { nextDueDate, daysUntilDue, previousDueDate };
 }

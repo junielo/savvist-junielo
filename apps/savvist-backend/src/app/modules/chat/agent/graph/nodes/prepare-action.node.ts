@@ -510,6 +510,14 @@ export function prepareActionNodeFactory(deps: PrepareActionDeps = {}) {
       };
     }
 
+    if (intent === 'manage_reminder' || intent === 'manage_memory' || intent === 'rename_account' || intent === 'delete_account') {
+      const msg = `Managing reminders and memories, as well as renaming or deleting accounts, is not available yet.`;
+      return {
+        messages: [...state.messages, new AIMessage(msg)],
+        awaiting_clarification: null,
+      };
+    }
+
     const today = state.context?.today ?? new Date().toISOString().slice(0, 10);
     let targetDay = today;
 

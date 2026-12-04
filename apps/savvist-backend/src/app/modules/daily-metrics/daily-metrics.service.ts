@@ -81,6 +81,7 @@ export class DailyMetricsService {
     const totalFund = calculateTotalFund(cashTotal, savingsTotal, creditTotal, expensesMonthlyEquivalent);
     const health = calculateHealth(baseSalary, totalFund, expensesMonthlyEquivalent, creditTotal);
 
+    // N8: The 90 days are counted back from the saved day (targetDate), not from the real today.
     const targetDate = new Date(`${day}T00:00:00.000Z`);
     const dateMinus90 = new Date(targetDate.getTime() - 90 * 24 * 60 * 60 * 1000);
     const y90 = dateMinus90.getUTCFullYear();

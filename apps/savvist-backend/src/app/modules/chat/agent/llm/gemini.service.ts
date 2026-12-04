@@ -8,7 +8,10 @@ export class GeminiService {
   private readonly model: ChatGoogleGenerativeAI;
 
   constructor(private readonly config: ConfigService) {
-    const modelName = this.config.get<string>('GEMINI_MODEL', 'gemini-3.5-flash-lite');
+    const modelName = this.config.get<string>('GEMINI_MODEL');
+    if (!modelName) {
+      throw new Error('GEMINI_MODEL is required in configuration');
+    }
     const apiKey = this.config.get<string>('GEMINI_API_KEY');
 
     this.model = new ChatGoogleGenerativeAI({

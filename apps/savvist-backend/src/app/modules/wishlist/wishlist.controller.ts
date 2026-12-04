@@ -17,6 +17,8 @@ import { UserDocument } from '../users/schemas/user.schema';
 import { CreateWishlistDto } from './dto/create-wishlist.dto';
 import { UpdateWishlistDto } from './dto/update-wishlist.dto';
 import { UpdateWishlistTypeDto } from './dto/update-wishlist-type.dto';
+import { CreateWishlistContextDto } from './dto/create-wishlist-context.dto';
+import { CreateWishlistBatchDto } from './dto/create-wishlist-batch.dto';
 import { WishlistService } from './wishlist.service';
 
 @UseGuards(CurrentUserGuard)
@@ -26,6 +28,35 @@ export class WishlistController {
     @Inject(WishlistService)
     private readonly wishlistService: WishlistService,
   ) {}
+
+  @Get('contexts')
+  findAllContexts(@CurrentUser() user: UserDocument) {
+    return this.wishlistService.findAllContexts(user._id);
+  }
+
+  @Post('contexts')
+  createContext(
+    @CurrentUser() user: UserDocument,
+    @Body() dto: CreateWishlistContextDto,
+  ) {
+    return this.wishlistService.createContext(user._id, dto);
+  }
+
+  @Delete('contexts/:id')
+  removeContext(
+    @CurrentUser() user: UserDocument,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+  ) {
+    return this.wishlistService.removeContext(user._id, id);
+  }
+
+  @Post('batch')
+  createBatch(
+    @CurrentUser() user: UserDocument,
+    @Body() dto: CreateWishlistBatchDto,
+  ) {
+    return this.wishlistService.createBatch(user._id, dto);
+  }
 
   @Post()
   create(
