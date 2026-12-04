@@ -57,6 +57,7 @@ describe('respondNode', () => {
         probabilities: {},
         source: 'jev',
       },
+      readResult: { verdict: 'safe' },
     };
     const result = await respondNode(analysisState);
     expect((result.messages?.[0] as AIMessage).content).toContain('estimate based on your recorded entries');

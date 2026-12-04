@@ -112,7 +112,17 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
       text = state.awaiting_clarification ?? ASK_REPHRASE;
       clarifying = true;
     } else if (ir.group === 'analysis') {
-      text = `${prefix}Here is your analysis. (Note: this is an estimate based on your recorded entries and is not financial, tax, or legal advice.)`;
+      const result = state.readResult;
+      const disclaimer = ' (Note: this is an estimate based on your recorded entries and is not financial, tax, or legal advice.)';
+      if (!result || (result as any).error) {
+        text = "I couldn't perform that analysis right now. Please try again in a moment.";
+      } else if (options?.replyWriter) {
+        const question = state.slots?.standaloneQuery ?? '';
+        const reply = await options.replyWriter.writeReply(ir.intent, result, question);
+        text = prefix + reply + disclaimer;
+      } else {
+        text = prefix + 'Here is your analysis based on your records.' + disclaimer;
+      }
     } else if (ir.group === 'read') {
       const result = state.readResult;
       if (!result || result.error) {
