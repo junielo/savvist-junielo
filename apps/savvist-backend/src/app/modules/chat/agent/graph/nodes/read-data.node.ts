@@ -76,13 +76,21 @@ export const readDataNodeFactory = (deps: ReadDataDeps | ReadTool = {}) => {
           }
           return readTool.getAllowance(userId, targetDay);
         }
-        case 'read_expenses':
+        case 'read_expenses': {
           if (!readTool) return { error: 'ReadTool not available' };
+          const textToCheck = slots?.standaloneQuery || slots?.searchName || '';
+          const isPending = readTool['jevClient']
+            ? await readTool['jevClient'].checkIsPendingPayables(textToCheck).catch(() => false)
+            : false;
+          if (isPending) {
+            return readTool.getPendingPayables(userId);
+          }
           return readTool.getExpenses(
             userId,
             slots?.searchName ?? undefined,
             slots?.month ? { month: slots.month } : undefined,
           );
+        }
         case 'read_wishlist':
           if (!readTool) return { error: 'ReadTool not available' };
           return readTool.queryWishlist(userId, slots?.readArgs ?? {});

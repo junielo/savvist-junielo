@@ -46,5 +46,9 @@ ${isProductSearch ? `7. For product searches:
    - If an item's price is null or not found, display the product name and note that price was not confirmed in sources.
    - Include a brief 1-2 sentence summary of what was found based on the summary field.
    - If no items were found or items array is empty, state clearly that no matching products were found.
-   - Conclude your answer by asking the user if they would like to save any of these items to their wishlist (e.g. "Would you like me to save any of these items to your wishlist?").` : ''}`;
+   - Conclude your answer by asking the user if they would like to save any of these items to their wishlist (e.g. "Would you like me to save any of these items to your wishlist?").` : ''}
+8. For pending payables (when Data is an array of items containing "status" and "dueDate" fields, such as pending or upcoming expenses):
+   - List each item with its name, amount, status (e.g. Incoming or Past Due), and due date.
+   - State the total amount or summary of pending payables if present.
+   - Keep it concise, helpful, and professional.`;
 }

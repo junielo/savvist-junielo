@@ -116,6 +116,36 @@ export class JevClient {
   }
 
   /**
+   * Evaluates whether the user is asking about pending payables, coming expenses, or late/due bills.
+   */
+  async checkIsPendingPayables(message: string): Promise<boolean> {
+    if (!message) return false;
+    try {
+      const classifier = new TypeSafeClassifier({
+        questions: {
+          is_pending_payables: {
+            type: 'noul',
+            instructions: 'Does the user message ask about pending payables, coming expenses, late bills, or expenses that need to be paid?',
+            criteria: {
+              true: 'The user is asking about pending payables, upcoming bills, coming expenses, late expenses, or what needs to be paid (e.g. "pending payables", "coming or late expenses need to be paid", "what bills are due").',
+              false: 'The user is asking for the general list or total of all recurring expenses without specifically asking about pending/due status.',
+            },
+          },
+        },
+        model: this.opts.model ?? 'jev-latest',
+        timeout: this.opts.timeoutMs ?? 5000,
+        maxRetries: this.opts.maxRetries ?? 1,
+      });
+      const res = await classifier.invoke([new HumanMessage(message)]);
+      const probability = res.nouls?.['is_pending_payables']?.noul ?? 0;
+      this.opts.observability?.setLLMCall('jev-pending-payables-check', { message, probability });
+      return probability >= 0.7;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Evaluates how the user responded to a pending action confirmation prompt using Jev Choice + companion Noul.
    * Returns whether they confirmed, denied, gave a correction, or asked a new request,
    * along with whether an additional question/command was asked.
