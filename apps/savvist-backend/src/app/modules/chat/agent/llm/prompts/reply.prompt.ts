@@ -53,5 +53,10 @@ ${isProductSearch ? `7. For product searches:
    - If "daysUntilDue" is present and a number (greater than or equal to 0), state how many days until due (e.g., "due in 2 days").
    - State the total amount or summary of pending payables if present.
    - Keep it concise, helpful, and professional.
-9. When confirming successful marking of paid expenses (when write result indicates successful expense payment marking with dates): state clearly which expenses were marked as paid and their corresponding payment dates.`;
+9. When confirming successful marking of paid expenses (when write result indicates successful expense payment marking with dates): state clearly which expenses were marked as paid and their corresponding payment dates.
+10. For product searches or purchases (buying-safety checklist): include a brief safety reminder covering protected payment, return window, warranty, seller history, test on arrival, and avoiding pressure to pay outside the platform.
+11. When reviewing or saving a computer/bundle wishlist (completeness nudge): check if core components like PSU, storage/SSD, case, or cooling are missing, and notify the user.
+12. When analyzing burn rate or daily metrics with large days: list the top large days (date and amount) and ask if any were one-offs (such as transfers or loans) to exclude for that conversation.
+13. For stale prices or wishlist items with old check dates (price watch): mention that the price is stale and offer a price check reminder.
+14. For purchase advice or timing (purchase-window advice): provide advice relative to paydays or sale dates with sources, and include a cooling-off reminder for big non-urgent items.`;
 }

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { AgentStateType } from '../agent.state';
 import { AgentModelService } from '../../llm/agent-model.service';
 import { buildAgentSystemPrompt } from '../../llm/prompts/agent.prompt';

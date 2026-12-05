@@ -13,12 +13,17 @@ export class GeminiService {
       throw new Error('GEMINI_MODEL is required in configuration');
     }
     const apiKey = this.config.get<string>('GEMINI_API_KEY');
+    const rawThinking = (this.config.get<string>('THINKING_LEVEL') ?? 'MEDIUM').toUpperCase();
+    const thinkingLevel = (rawThinking === 'LOW' || rawThinking === 'MEDIUM' || rawThinking === 'HIGH'
+      ? rawThinking
+      : 'MEDIUM') as 'LOW' | 'MEDIUM' | 'HIGH';
 
     this.model = new ChatGoogleGenerativeAI({
       model: modelName,
       temperature: 0.2,
       apiKey,
-    });
+      thinkingConfig: { thinkingLevel },
+    } as any);
   }
 
   getModel() {
