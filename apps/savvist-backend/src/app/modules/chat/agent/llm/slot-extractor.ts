@@ -62,6 +62,17 @@ export const WishlistSwapSchema = z.object({
 
 export type WishlistSwap = z.infer<typeof WishlistSwapSchema>;
 
+export const MarkExpensePaidItemSchema = z.object({
+  targetName: z.string().trim().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((v) => v ?? null),
+});
+
+export const MarkExpensePaidSchema = z.object({
+  items: z.array(MarkExpensePaidItemSchema).min(1),
+});
+
+export type MarkExpensePaid = z.infer<typeof MarkExpensePaidSchema>;
+
 // Used only to validate the model's JSON. It is NOT sent to Gemini.
 export const SlotSchema = z.object({
   searchName: z.string().nullish().transform((v) => v ?? null),
@@ -74,6 +85,7 @@ export const SlotSchema = z.object({
   entries: z.array(BalanceEntrySchema).nullish().transform((v) => v ?? null),
   expenses: z.array(ExpenseEntrySchema).nullish().transform((v) => v ?? null),
   updateExpense: ExpenseUpdateSchema.nullish().transform((v) => v ?? null),
+  markExpensePaid: MarkExpensePaidSchema.nullish().transform((v) => v ?? null),
   wishlistItems: z.array(WishlistEntrySchema).nullish().transform((v) => v ?? null),
   updateWishlist: WishlistUpdateSchema.nullish().transform((v) => v ?? null),
   swapWishlist: WishlistSwapSchema.nullish().transform((v) => v ?? null),
@@ -154,6 +166,7 @@ export class SlotExtractor {
           entries: null,
           expenses: null,
           updateExpense: null,
+          markExpensePaid: null,
           wishlistItems: null,
           updateWishlist: null,
           swapWishlist: null,
@@ -216,7 +229,20 @@ export class SlotExtractor {
 
       // If managing expenses, infer dayOfMonth from "today" if applicable, then check completeness
       if (intent === 'manage_expense') {
-        if (slots.updateExpense) {
+        if (slots.markExpensePaid) {
+          if (!slots.searchName && slots.markExpensePaid.items && slots.markExpensePaid.items.length > 0) {
+            slots.searchName = slots.markExpensePaid.items[0].targetName;
+          }
+          if (!slots.date && slots.markExpensePaid.items && slots.markExpensePaid.items.length > 0 && slots.markExpensePaid.items[0].date) {
+            slots.date = slots.markExpensePaid.items[0].date;
+          }
+          const hasInvalidItem = !slots.markExpensePaid.items || slots.markExpensePaid.items.some((item) => !item.targetName);
+          if (hasInvalidItem || slots.markExpensePaid.items.length === 0) {
+            slots.incomplete = true;
+          } else {
+            slots.incomplete = false;
+          }
+        } else if (slots.updateExpense) {
           if (!slots.searchName) {
             slots.searchName = slots.updateExpense.targetName;
           }
@@ -349,6 +375,7 @@ export class SlotExtractor {
         entries: null,
         expenses: null,
         updateExpense: null,
+        markExpensePaid: null,
         wishlistItems: null,
         updateWishlist: null,
         swapWishlist: null,

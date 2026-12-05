@@ -65,6 +65,34 @@ export function executeWriteNodeFactory(deps: ExecuteWriteDeps = {}) {
       };
     }
 
+    if (pending.tool === 'mark_expenses_paid' || (pending.intent === 'manage_expense' && pending.args['items'])) {
+      const args = pending.args as {
+        items: Array<{ targetName: string; date?: string }>;
+      };
+
+      const result = await deps.writeTool.markExpensesPaid(userId, {
+        items: args.items,
+      });
+
+      if ('error' in result && result.error) {
+        return {
+          writeResult: { success: false, error: result.error },
+          pending_action: null,
+          awaiting_clarification: null,
+        };
+      }
+
+      return {
+        writeResult: {
+          success: true,
+          message: 'message' in result ? result.message : 'Expense(s) marked as paid successfully.',
+          record: 'records' in result ? result.records : null,
+        },
+        pending_action: null,
+        awaiting_clarification: null,
+      };
+    }
+
     if (pending.tool === 'update_expense' || (pending.intent === 'manage_expense' && pending.args['targetName'])) {
       const args = pending.args as {
         id?: string;

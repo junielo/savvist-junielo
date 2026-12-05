@@ -1,13 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { z } from 'zod';
 import { AccountEntriesService } from '../../../account-entries/account-entries.service';
 import { EntryRecordsService } from '../../../entry-records/entry-records.service';
 import { UsersService } from '../../../users/users.service';
 import { ExpensesService } from '../../../expenses/expenses.service';
 import { WishlistService } from '../../../wishlist/wishlist.service';
 import { ObservabilityService } from '../observability/observability.service';
-import { formatOrdinal } from './date-utils';
+import { formatOrdinal, subDays } from './date-utils';
 import { JevClient } from '../intent/classifiers/jev.client';
 import type { Expense } from '../../../expenses/schemas/expense.schema';
 import type { WishlistItem } from '../../../wishlist/schemas/wishlist.schema';
@@ -89,6 +90,24 @@ export interface UpdateWishlistParams {
 export interface SwapWishlistPriorityParams {
   item1Name: string;
   item2Name: string;
+}
+
+export const MarkExpensePaidItemSchema = z.object({
+  targetName: z.string().trim().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((v) => v ?? null),
+});
+
+export const MarkExpensePaidSchema = z.object({
+  items: z.array(MarkExpensePaidItemSchema).min(1),
+});
+
+export interface MarkExpensePaidItem {
+  targetName: string;
+  date?: string | null;
+}
+
+export interface MarkExpensePaidParams {
+  items: MarkExpensePaidItem[];
 }
 
 export function normalizeWishlistPriority(val?: string | null): string {
@@ -518,6 +537,87 @@ export class WriteTool {
       this.logger.error('Failed to update expense', msg);
       const errorResult: WriteResult = { error: msg };
       this.observability?.setToolCall('write-tool', { method: 'updateExpense', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
+  async markExpensesPaid(userId: Types.ObjectId, params: MarkExpensePaidParams, todayStr?: string): Promise<WriteResult> {
+    const rawItems = params.items || [];
+    if (rawItems.length === 0) {
+      const error = 'No expenses specified to mark as paid.';
+      this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error });
+      return { error };
+    }
+
+    const today = todayStr || new Date().toISOString().slice(0, 10);
+    const resolvedItems: { expense: Expense; date: string }[] = [];
+
+    for (const item of rawItems) {
+      if (!item.targetName || item.targetName.trim().length === 0) {
+        const error = 'Expense name cannot be empty.';
+        this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error });
+        return { error };
+      }
+
+      const expense = await this.resolveExpense(userId, item.targetName);
+      if (!expense) {
+        const error = `Expense "${item.targetName}" not found. Please specify an existing expense.`;
+        this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error });
+        return { error };
+      }
+
+      const effectiveDate = item.date || today;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) {
+        const error = `Invalid date format "${effectiveDate}". Use YYYY-MM-DD.`;
+        this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error });
+        return { error };
+      }
+
+      if (effectiveDate > today) {
+        throw new BadRequestException('Payment date cannot be in the future');
+      }
+
+      const minDate = subDays(today, 7);
+      if (effectiveDate < minDate) {
+        throw new BadRequestException('Payment date cannot be more than 7 days in the past');
+      }
+
+      resolvedItems.push({ expense, date: effectiveDate });
+    }
+
+    try {
+      const records: unknown[] = [];
+      const lines: string[] = [];
+
+      for (const item of resolvedItems) {
+        const expenseId = (item.expense as any)._id as Types.ObjectId;
+        const marked = await this.expensesService.markAsPaid(userId, expenseId, item.date);
+        records.push(marked);
+        const formattedAmount = `₱${item.expense.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        lines.push(`- ${item.expense.name} (${formattedAmount}) on ${item.date}`);
+      }
+
+      let message: string;
+      if (resolvedItems.length === 1) {
+        const formattedAmount = `₱${resolvedItems[0].expense.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        message = `Successfully marked expense "${resolvedItems[0].expense.name}" (${formattedAmount}) as paid on ${resolvedItems[0].date}.`;
+      } else {
+        message = `Successfully marked ${resolvedItems.length} expenses as paid:\n${lines.join('\n')}`;
+      }
+
+      const result: WriteResult = {
+        success: true,
+        message,
+        records,
+        action: 'updated',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, result });
+      return result;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to mark expenses as paid', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error: msg });
       return errorResult;
     }
   }

@@ -112,6 +112,11 @@ Return ONLY a JSON object, with no markdown and no extra text, in exactly this s
     "dayOfMonth": number | null,
     "months": number[]
   } | null,
+  "markExpensePaid": {
+    "items": [
+      { "targetName": string, "date": string | null }
+    ]
+  } | null,
   "wishlistItems": [
     { "name": string, "amount": number, "priority": string | null, "description": string | null }
   ] | null,
@@ -159,6 +164,12 @@ Rules:
     - "dayOfMonth": the new due day (1-31) if changed, otherwise null.
     - "months": array of month numbers (1-12) if specific months were changed, otherwise [].
   - Also set "searchName" to targetName.
+- If marking one or multiple existing expenses or bills as paid (e.g. "both of these expenses was paid on december 2", "mark Condo Rent and Parking Rent as paid on 2026-12-02", "I paid Meralco today"):
+  - Extract into "markExpensePaid":
+    - "items": array of objects, each containing:
+      - "targetName": the name or description of the existing expense being marked paid (e.g. "Condo Rent", "Parking Rent").
+      - "date": the date it was paid formatted as YYYY-MM-DD (e.g. "2026-12-02"), or resolved from relative dates like "today" using Reference Date (${today}), or null if not specified.
+  - Also set "searchName" to the first item's targetName, and "date" to the paid date if applicable.
 - If creating, adding, or saving one or multiple items to wishlist (e.g. "Add Sony Headphones 15000 to wishlist with high priority", "Add Nike Shoes 4500", or saving a product from search results/history):
   - Extract each item into "wishlistItems" as an array of objects:
     - "name": string name of the wishlist item.

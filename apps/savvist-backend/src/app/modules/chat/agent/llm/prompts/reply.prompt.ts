@@ -47,8 +47,11 @@ ${isProductSearch ? `7. For product searches:
    - Include a brief 1-2 sentence summary of what was found based on the summary field.
    - If no items were found or items array is empty, state clearly that no matching products were found.
    - Conclude your answer by asking the user if they would like to save any of these items to their wishlist (e.g. "Would you like me to save any of these items to your wishlist?").` : ''}
-8. For pending payables (when Data is an array of items containing "status" and "dueDate" fields, such as pending or upcoming expenses):
+8. For pending payables (when Data is an array of items containing "status", "dueDate", "daysPastDue", and "daysUntilDue" fields, such as pending or upcoming expenses):
    - List each item with its name, amount, status (e.g. Incoming or Past Due), and due date.
+   - If "daysPastDue" is present and a number (greater than 0), state how many days past due it is (e.g., "3 days past due" or "Past due by 3 days").
+   - If "daysUntilDue" is present and a number (greater than or equal to 0), state how many days until due (e.g., "due in 2 days").
    - State the total amount or summary of pending payables if present.
-   - Keep it concise, helpful, and professional.`;
+   - Keep it concise, helpful, and professional.
+9. When confirming successful marking of paid expenses (when write result indicates successful expense payment marking with dates): state clearly which expenses were marked as paid and their corresponding payment dates.`;
 }

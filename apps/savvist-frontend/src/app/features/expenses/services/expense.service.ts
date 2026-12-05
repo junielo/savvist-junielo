@@ -61,6 +61,14 @@ export class ExpenseService {
     this.reload();
   }
 
+  async markAsPaid(id: string): Promise<ExpenseModel> {
+    const raw = await firstValueFrom(
+      this.http.post<ExpenseDto>(`/api/expenses/${id}/pay`, {}),
+    );
+    this.reload();
+    return toExpense(raw);
+  }
+
   // Alias methods matching common naming conventions
   async createExpense(dto: CreateExpenseDto): Promise<ExpenseModel> {
     return this.create(dto);

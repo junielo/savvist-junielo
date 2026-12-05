@@ -110,6 +110,38 @@ export function prepareActionNodeFactory(deps: PrepareActionDeps = {}) {
     }
 
     if (intent === 'manage_expense') {
+      if (slots?.markExpensePaid) {
+        const markPaid = slots.markExpensePaid;
+        const items = markPaid.items || [];
+        const dateStr = slots.date ? ` on ${slots.date}` : items[0]?.date ? ` on ${items[0].date}` : '';
+        const description = `Would you like to mark the following expense(s) as paid${dateStr}:\n${items.map((i: any) => `- ${i.targetName}${i.date ? ` (date: ${i.date})` : ''}`).join('\n')}\n\nReply "yes" to confirm or "no" to cancel.`;
+
+        const pendingAction: PendingAction = {
+          tool: 'mark_expenses_paid',
+          intent,
+          risk,
+          args: {
+            items: items.map((i: any) => ({
+              targetName: i.targetName,
+              date: i.date ?? slots.date ?? undefined,
+            })),
+          },
+          description,
+          confirmedReplace: false,
+          conflict: null,
+          resolution: null,
+          createdAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + expiryMs).toISOString(),
+        };
+
+        return {
+          pending_action: pendingAction,
+          awaiting_clarification: null,
+          ...(state.queued_queries ? { queued_queries: state.queued_queries } : {}),
+          messages: [new AIMessage(description)],
+        };
+      }
+
       if (slots?.updateExpense) {
         const update = slots.updateExpense;
         const userIdStr = state.context?.userId;

@@ -12,7 +12,7 @@ import { RecordLogsService } from '../record-logs/record-logs.service';
 import { RecordLog, RecordLogDocument } from '../record-logs/schemas/record-log.schema';
 import { UsersService } from '../users/users.service';
 import { todayIn, isValidTimeZone } from '../chat/agent/graph/turn-context';
-import { computeNextDueDate, computePreviousDueDate, subDays } from '../chat/agent/tools/date-utils';
+import { computeNextDueDate, computePreviousDueDate, subDays, daysBetween } from '../chat/agent/tools/date-utils';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { UpdateExpenseDto } from './dto/update-expense.dto';
 import { Expense, ExpenseDocument } from './schemas/expense.schema';
@@ -230,6 +230,54 @@ export class ExpensesService {
     });
   }
 
+  async markAsPaid(
+    userId: Types.ObjectId,
+    id: Types.ObjectId,
+    date?: string | Date,
+  ): Promise<Expense> {
+    return this.transactionService.run(async (session) => {
+      const expense = await this.expenseModel.findOne({ _id: id, userId }).session(session);
+      if (!expense) {
+        throw new NotFoundException(`Expense with id "${id}" not found`);
+      }
+
+      const paymentDate = date
+        ? typeof date === 'string'
+          ? new Date(`${date}T00:00:00.000Z`)
+          : date
+        : new Date();
+
+      const existingLog = await this.recordLogModel.findOne({
+        userId,
+        sourceCollection: 'expenses',
+        sourceId: expense._id,
+        action: 'paid',
+        date: paymentDate,
+      }).session(session);
+
+      if (existingLog) {
+        throw new BadRequestException(`Expense "${expense.name}" is already marked as paid on ${paymentDate.toISOString().slice(0, 10)}.`);
+      }
+
+      await this.recordLogsService.create(
+        {
+          userId,
+          name: expense.name,
+          amount: expense.amount,
+          recordType: 'expense',
+          action: 'paid',
+          sourceCollection: 'expenses',
+          sourceId: expense._id,
+          date: paymentDate,
+        },
+        session,
+      );
+
+      this.logger.log(`Marked expense ${id} as paid for user ${userId} on ${paymentDate.toISOString().slice(0, 10)}`);
+      return expense.toObject();
+    });
+  }
+
   async getTotal(userId: Types.ObjectId, monthQuery?: number): Promise<{ total: number }> {
     const month =
       monthQuery !== undefined && !isNaN(monthQuery)
@@ -279,6 +327,8 @@ export class ExpensesService {
             ...expense,
             status: 'incoming',
             dueDate: nextDueDate,
+            daysUntilDue: daysBetween(today, nextDueDate),
+            daysPastDue: null,
           });
           continue;
         }
@@ -316,6 +366,8 @@ export class ExpensesService {
           ...expense,
           status: 'past_due',
           dueDate: previousDueDate,
+          daysPastDue: daysBetween(previousDueDate, today),
+          daysUntilDue: null,
         });
       } else {
         // Disregard

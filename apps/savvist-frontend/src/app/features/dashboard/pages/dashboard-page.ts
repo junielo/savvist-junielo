@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { UserService } from '../../../core/services/user.service';
 import { DashboardService } from '../services/dashboard.service';
+import { ExpenseService } from '../../expenses/services/expense.service';
 import { CardComputedAmount } from '../components/card-computed-amount/card-computed-amount';
 import { ApexGaugeLabel } from '../components/apex-gauge-label/apex-gauge-label';
 
@@ -14,6 +15,7 @@ import { ApexGaugeLabel } from '../components/apex-gauge-label/apex-gauge-label'
 export class DashboardPage {
   private readonly userService = inject(UserService);
   private readonly dashboardService = inject(DashboardService);
+  private readonly expenseService = inject(ExpenseService);
 
   protected readonly user = this.userService.user;
   protected readonly summary = this.dashboardService.summary;
@@ -28,8 +30,12 @@ export class DashboardPage {
   protected readonly isLoadingPendingPayables = this.dashboardService.isLoadingPendingPayables;
   protected readonly pendingPayablesError = this.dashboardService.pendingPayablesError;
 
-  protected onMarkDone(payableId: string): void {
-    this.dashboardService.reload();
+  protected async onMarkDone(payableId: string): Promise<void> {
+    try {
+      await this.expenseService.markAsPaid(payableId);
+    } catch {
+      // Errors handled via resource/error states
+    }
   }
 
   protected formatDate(dateStr: string): string {

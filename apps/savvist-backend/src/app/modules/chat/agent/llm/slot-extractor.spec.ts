@@ -397,6 +397,34 @@ describe('SlotExtractor & SlotSchema', () => {
 
         expect(slots.incomplete).toBe(true);
       });
+
+      it('extracts markExpensePaid and marks incomplete: false when items have targetName', async () => {
+        const mockInvoke = jest.fn().mockResolvedValue({
+          content: JSON.stringify({
+            searchName: 'Condo Rent',
+            date: '2026-12-02',
+            markExpensePaid: {
+              items: [
+                { targetName: 'Condo Rent', date: '2026-12-02' },
+                { targetName: 'Parking Rent', date: '2026-12-02' },
+              ],
+            },
+            standaloneQuery: 'both Condo Rent and Parking Rent were paid on december 2',
+          }),
+        });
+        mockGeminiService.getModel.mockReturnValue({ invoke: mockInvoke });
+
+        const slots = await extractor.extract(
+          'both of these expenses was paid on december 2.',
+          undefined,
+          'manage_expense',
+        );
+
+        expect(slots.incomplete).toBe(false);
+        expect(slots.markExpensePaid?.items).toHaveLength(2);
+        expect(slots.markExpensePaid?.items[0].targetName).toBe('Condo Rent');
+        expect(slots.markExpensePaid?.items[0].date).toBe('2026-12-02');
+      });
     });
 
     describe('manage_wishlist extraction', () => {
