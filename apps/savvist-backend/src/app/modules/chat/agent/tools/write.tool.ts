@@ -743,6 +743,50 @@ export class WriteTool {
     }
   }
 
+  async createWishlistBatch(
+    userId: Types.ObjectId,
+    params: { contextName: string; contextDescription?: string; items: CreateWishlistItem[] },
+  ): Promise<WriteResult> {
+    if (!this.wishlistService) {
+      const error = 'Wishlist service is not available.';
+      this.observability?.setToolCall('write-tool', { method: 'createWishlistBatch', userId: String(userId), params, error });
+      return { error };
+    }
+    try {
+      const res = await this.wishlistService.createBatch(userId, {
+        contextName: params.contextName,
+        contextDescription: params.contextDescription,
+        items: params.items.map((item) => ({
+          name: item.name,
+          amount: item.amount,
+          priority: normalizeWishlistPriority(item.priority),
+          description: item.description,
+        })),
+      });
+
+      const lines = res.items.map((item) => {
+        const formattedAmount = `₱${item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return `- ${item.name}: ${formattedAmount} (${item.priority} priority)`;
+      });
+      const message = `Successfully created context "${res.context.name}" and added ${res.items.length} items to your wishlist:\n${lines.join('\n')}`;
+
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: res.items,
+        action: 'created',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'createWishlistBatch', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to create wishlist batch', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'createWishlistBatch', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
   async updateWishlist(userId: Types.ObjectId, params: UpdateWishlistParams): Promise<WriteResult> {
     if (!this.wishlistService) {
       const error = 'Wishlist service is not available.';

@@ -9,6 +9,7 @@ export const INTENT_RISK_TIERS: Partial<Record<JevIntentName, RiskTier>> = {
   manage_account_entry: 'medium',
   manage_expense: 'medium',
   manage_wishlist: 'medium',
+  manage_wishlist_batch: 'medium',
   swap_wishlist_priority: 'medium',
   manage_entry_record: 'high',
 };

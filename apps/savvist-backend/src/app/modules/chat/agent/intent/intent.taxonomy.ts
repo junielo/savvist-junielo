@@ -104,6 +104,11 @@ export const INTENTS: Record<JevIntentName, IntentDef> = {
     description:
       'Requests to create, edit, delete, or change the status of a wishlist item, purchase, bought item, or pending item, such as marking an item as bought or purchased, e.g. "add shoes to wishlist", "I bought the watch, mark it purchased", "delete pending item". An action that changes data. Not recurring expenses or bills (manage_expense). Not asking about, viewing, or counting already purchased or pending items (read_wishlist).',
   },
+  manage_wishlist_batch: {
+    group: 'write',
+    description:
+      'Requests to create a context (if new) and several wishlist items in one transaction or batch, e.g. "add a PC build list with CPU, GPU, and RAM", "add these items to my wishlist". An action that changes data. Not creating or editing a single wishlist item (manage_wishlist).',
+  },
   swap_wishlist_priority: {
     group: 'write',
     description: 'Requests to swap priority levels between wishlist items.',
