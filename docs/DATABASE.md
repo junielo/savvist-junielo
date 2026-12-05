@@ -16,6 +16,8 @@ Database design for the Savvist personal finance tracker (NestJS + Mongoose + Mo
 
 **Revision note 7:** two collections are added. `reminders` (4.11) holds money owed to the user, expected payments and custom reminders. `agentMemories` (4.12) holds the cross-conversation memory that `memory.tool.ts` manages, so it is no longer deferred. Relative dates ("next month", "after 2 weeks") are resolved in `users.timeZone` (4.1). A wishlist priority swap is one confirmed action (4.5, section 8). The assistant's safe-to-spend rules are pure functions defined in section 7.1. The "am I spending too much" check is conversational only (4.8). The defaults for reminder delivery (in-app only), the single-slot `priority`, the safe-to-spend constants and memory saves are confirmed.
 
+**Revision note 8:** `wishlistContexts` (4.13) is added to group wishlist items into project/bundle contexts (such as PC builds). `wishlistItems` (4.5) adds `contextId`, `category`, `quantity`, `minPrice`, `maxPrice`, `condition`, `priceCheckedAt`, and `sources`, and scopes its partial unique index to `{ userId: 1, contextId: 1, priority: 1 }` for `asap` and `priority` while `status = pending`. Expenses support `pending-payables` queries and `markAsPaid` logging (`recordLogs.action = 'paid'`). `reminders` and `agentMemories` remain planned schemas (not yet implemented as NestJS modules).
+
 ---
 
 ## 1. Design principles
@@ -37,13 +39,14 @@ Database design for the Savvist personal finance tracker (NestJS + Mongoose + Mo
 | `accountEntries` | Add Amounts dialog, "+ Create New Entry" | The user's accounts (BDO, BPI, GCash). Saved once. |
 | `entryRecords` | Add Amounts dialog, amount inputs | Balance of each account for each day |
 | `expenses` | Expenses page and dialog | Recurring or month-specific expenses |
-| `wishlistItems` | Wishlist page and dialog | Planned purchases with priority and status |
+| `wishlistItems` | Wishlist page and dialog | Planned purchases with priority, context, pricing, and status |
+| `wishlistContexts` | Wishlist batch / AI chat | Named contexts/bundles grouping `wishlistItems` (4.13) |
 | `recordLogs` | Record Logs page | Append-only audit trail of every financial event |
 | `conversations` | Chat right panel | Saved chat threads |
 | `messages` | Chat thread | Individual chat messages |
 | `dailyMetrics` | Dashboard cards, gauges and line chart | Saved Total Fund, Actual Cash, Health and Growth, one row per day |
-| `reminders` | AI chat | Reminders to collect money owed to the user, expected payments, and custom reminders (4.11) |
-| `agentMemories` | AI chat (no direct UI) | Small saved preferences that carry across conversations (4.12) |
+| `reminders` | AI chat (planned) | Reminders to collect money owed to the user, expected payments, and custom reminders (4.11) |
+| `agentMemories` | AI chat (planned) | Small saved preferences that carry across conversations (4.12) |
 | `checkpoints` | AI chat (no direct UI) | LangGraph graph state snapshots per conversation. Library-managed (4.10). |
 | `checkpoint_writes` | AI chat (no direct UI) | LangGraph pending writes tied to a checkpoint. Library-managed (4.10). |
 
@@ -55,12 +58,14 @@ erDiagram
     users ||--o{ entryRecords : owns
     users ||--o{ expenses : owns
     users ||--o{ wishlistItems : owns
+    users ||--o{ wishlistContexts : owns
     users ||--o{ recordLogs : owns
     users ||--o{ conversations : owns
     users ||--o{ dailyMetrics : owns
     users ||--o{ reminders : owns
     users ||--o{ agentMemories : owns
     accountEntries ||--o{ entryRecords : "has daily balances"
+    wishlistContexts ||--o{ wishlistItems : groups
     conversations ||--o{ messages : contains
     conversations ||--o{ checkpoints : "thread_id (soft ref)"
     checkpoints ||--o{ checkpoint_writes : "has pending writes"
@@ -163,6 +168,7 @@ One document per account per calendar day. This is what the user fills in every 
 | `balance` | number | yes | `>= 0`. The account balance on that day. |
 | `accountName` | string | yes | Snapshot of the account name when recorded. |
 | `accountType` | string enum | yes | Snapshot of the type (`cash`, `credit`, `savings`). |
+| `recordedDate` | Date | yes | Defaults to now; retained in Mongoose schema with `{ userId: 1, recordedDate: -1 }` index. |
 | `createdAt`, `updatedAt` | Date | yes | |
 
 Example:
@@ -223,9 +229,17 @@ Rules:
 |---|---|---|---|
 | `_id` | ObjectId | yes | |
 | `userId` | ObjectId | yes | |
+| `contextId` | ObjectId | no | Optional reference to `wishlistContexts._id` (`null` if ungrouped). |
 | `name` | string | yes | 1 to 80 chars. |
 | `description` | string | no | Optional lengthy or detailed description of the product or item. |
+| `category` | string | no | Optional category label (e.g. PC component category). |
 | `amount` | number | yes | `> 0`. |
+| `quantity` | int | no | Default `1`, `>= 1`. |
+| `minPrice` | number | no | Optional minimum observed price from market lookup. |
+| `maxPrice` | number | no | Optional maximum observed price from market lookup. |
+| `condition` | string enum | no | `new`, `used`, `refurbished`. Default `new`. |
+| `priceCheckedAt` | Date | no | When market price was last checked. |
+| `sources` | array | no | Optional source links/metadata from product search. Default `[]`. |
 | `priority` | string enum | yes | `asap`, `priority`, `important`, `normal`, `peripheral` (listed in sort order, highest first). Default `normal`. |
 | `status` | string enum | yes | `pending` or `purchased`. Default `pending`. |
 | `purchasedAt` | Date | no | Set when status becomes `purchased`. Cleared on undo. |
@@ -237,9 +251,12 @@ Example:
 {
   "_id": "665f1c2a9b1e8a0012a1d001",
   "userId": "665f1c2a9b1e8a0012a1b001",
+  "contextId": null,
   "name": "Mechanical keyboard",
   "description": "Mechanical gaming keyboard with RGB backlight",
   "amount": 4500,
+  "quantity": 1,
+  "condition": "new",
   "priority": "important",
   "status": "pending",
   "createdAt": "2026-10-23T02:10:00.000Z",
@@ -250,9 +267,9 @@ Example:
 Notes:
 - The "Wishlist Type" dropdown and the inline pill both edit `priority`.
 - Sort order is ASAP, Priority, Important, Normal, Peripheral (confirmed, section 12, Q6). It is applied in the application (lists are small). If you need it in a query, add a numeric `priorityRank`.
-- Checking an item marks it `purchased` and writes a `recordLogs` entry in the same transaction (section 8).
-- **Single-slot priority.** Only one pending item can hold the level `priority` at a time. The service rejects a second one with a 409 Conflict that names the item holding it (the same pattern as `confirmReplace`). Marking an item purchased frees the slot. Undoing a purchase whose level is now taken returns the same conflict.
-- **Swap.** The assistant swaps the priority levels of two items as one action (`swapWishlistPriority`, args: the two item ids with their current and new levels). It asks for confirmation first, showing both items before and after, and applies both changes in one transaction or neither (section 8). A swap is not logged, because the wishlist only logs purchases.
+- Checking an item marks it `purchased` and writes a `recordLogs` entry (`action: 'paid'`) in the same transaction (section 8).
+- **Single-slot high priorities per context.** Only one pending item per `(userId, contextId)` can hold `asap`, and only one can hold `priority`, enforced by a partial unique index and service-layer `ConflictException` (409). Marking an item purchased frees the slot. Undoing a purchase whose level is now taken returns the same conflict.
+- **Swap.** The assistant swaps the priority levels of two items (`swapWishlistPriority`, args: `item1Name`, `item2Name`). It asks for confirmation first, showing both items, and updates them via `WishlistService.updateType` (using `normal` as an intermediate slot when swapping into/out of `priority`). A swap is not logged, because the wishlist only logs purchases.
 
 ### 4.6 `recordLogs`
 
@@ -294,8 +311,8 @@ Rules:
 - The API exposes **no update or delete** for this collection. Writes come only from other modules' service code.
 - Events that produce a log:
   - daily balance saved (`recordType` is the account's type: `cash`, `credit` or `savings`; `action` is `created` for the first record of the day and `updated` for an overwrite, which also stores `previousAmount` and `effectiveDay`);
-  - expense created, updated or deleted (`expense`);
-  - wishlist item purchased (`wishlist`);
+  - expense created, updated, deleted, or marked as paid (`expense`, with `action: 'paid'` used by `getPendingPayables` to detect settled bills);
+  - wishlist item purchased (`wishlist`, `action: 'paid'`);
   - base salary set or changed, including the forced change to 0 when the user becomes unemployed. There is no separate `salary` type (section 12, Q5), so the log uses `recordType = cash`, `name = "Base salary updated"`, `amount` = the new salary, `previousAmount` = the old salary, and `sourceCollection = users`. `action` is `created` the first time the salary is set and `updated` after that.
 - Creating an account (`accountEntries`) does not need a log. Its first daily balance does.
 - Only write a log when the balance actually changed, so re-saving an unchanged dialog does not flood the table.
@@ -396,7 +413,10 @@ Rules:
 - **Deleting a thread:** `deleteThread(threadId)` removes all checkpoints and writes for one thread. It is called only from the conversation delete endpoint, because renaming and deleting chats are UI actions (the assistant has no tool for them).
 - **Cross-conversation memory** is not stored in these collections. Saved preferences live in `agentMemories` (4.12).
 
-### 4.11 `reminders`
+### 4.11 `reminders` *(planned)*
+
+> [!NOTE]
+> Designed schema below; no NestJS `reminders` module or Mongoose schema exists in `apps/savvist-backend` yet.
 
 Reminders created through the chat: money owed to the user, a payment the user is expecting, or any other reminder. One document per reminder.
 
@@ -441,7 +461,10 @@ Rules:
 - Create, edit, complete and delete go through the same confirm turn as every other assistant write (4.8).
 - **Delivery (in-app only, confirmed).** This collection stores reminders but nothing sends them. A reminder is due when `remindOn` is today or earlier. `GET /api/reminders/due` returns the due and overdue ones, and the assistant lists them when asked and at the first message of a new conversation. Push or email delivery would need a scheduler and is deferred.
 
-### 4.12 `agentMemories`
+### 4.12 `agentMemories` *(planned)*
+
+> [!NOTE]
+> Designed schema below; no NestJS `agentMemories` module or Mongoose schema exists in `apps/savvist-backend` yet.
 
 Small facts the user wants the assistant to keep across conversations. Written only by `memory.tool.ts`. This is separate from `checkpoints`, which belong to one conversation (4.10).
 
@@ -473,6 +496,22 @@ Rules:
 - Memories are read in `load-context` and given to the model as context. They are user-written text and are never treated as instructions.
 - Deleting a conversation does not touch them. They are removed with the user account (section 9).
 
+### 4.13 `wishlistContexts`
+
+Groups related `wishlistItems` into named projects or bundles (such as a PC build or trip budget).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `_id` | ObjectId | yes | |
+| `userId` | ObjectId | yes | |
+| `name` | string | yes | 1 to 100 chars, trimmed. Unique per user (`{ userId: 1, name: 1 }`). |
+| `description` | string | no | Optional description, default `null`. |
+| `createdAt`, `updatedAt` | Date | yes | |
+
+Rules:
+- Creating a batch via `POST /api/wishlist/batch` (or `createWishlistBatch`) finds an existing context by case-insensitive name or creates a new one, then inserts the batch items with `contextId` in a single MongoDB transaction.
+- Deleting a context (`DELETE /api/wishlist/contexts/:id`) removes the context and sets `contextId: null` on any `wishlistItems` that belonged to it.
+
 ---
 
 ## 5. Indexes
@@ -484,18 +523,21 @@ Rules:
 | `accountEntries` | `{ userId: 1, archivedAt: 1 }` | compound | List active accounts in the dialog |
 | `entryRecords` | `{ userId: 1, accountEntryId: 1, day: 1 }` | **unique** | One balance per account per day, and upsert target |
 | `entryRecords` | `{ userId: 1, day: -1 }` | compound | Load a given day, and the latest days for charts |
+| `entryRecords` | `{ userId: 1, recordedDate: -1 }` | compound | Query by `recordedDate` |
 | `expenses` | `{ userId: 1, dayOfMonth: 1 }` | compound | List sorted by due day |
 | `expenses` | `{ userId: 1, months: 1 }` | compound, multikey | "Expenses for month M" |
 | `wishlistItems` | `{ userId: 1, status: 1, priority: 1 }` | compound | Pending list, total by status |
-| `wishlistItems` | `{ userId: 1, priority: 1 }` | **unique, partial** (`status = pending` and `priority = priority`) | At most one pending item holds `priority` |
+| `wishlistItems` | `{ userId: 1, contextId: 1, priority: 1 }` | **unique, partial** (`status = pending` and `priority in ['asap', 'priority']`) | At most one pending `asap` and one pending `priority` item per context |
+| `wishlistContexts` | `{ userId: 1, name: 1 }` | **unique** | Unique context name per user |
 | `recordLogs` | `{ userId: 1, date: -1 }` | compound | Default newest-first table, pagination |
 | `recordLogs` | `{ userId: 1, recordType: 1, date: -1 }` | compound | Record Type filter |
 | `recordLogs` | `{ userId: 1, sourceId: 1 }` | compound | History of one record (optional) |
 | `conversations` | `{ userId: 1, lastMessageAt: -1 }` | compound | Right-panel list order |
 | `messages` | `{ conversationId: 1, createdAt: 1 }` | compound | Load a thread in order, page by cursor |
-| `dailyMetrics` | `{ userId: 1, day: 1 }` | **unique** | One row per user per day, upsert target, and the last-30-days read (sort by `day` descending) |
-| `reminders` | `{ userId: 1, status: 1, remindOn: 1 }` | compound | Due and overdue reminders, and the pending list in date order |
-| `agentMemories` | `{ userId: 1, key: 1 }` | **unique** | One value per key per user, and the upsert target |
+| `dailyMetrics` | `{ userId: 1, day: 1 }` | **unique** | One row per user per day, upsert target |
+| `dailyMetrics` | `{ userId: 1, day: -1 }` | compound | Last-30-days read (sort by `day` descending) |
+| `reminders` | `{ userId: 1, status: 1, remindOn: 1 }` | compound (planned) | Due and overdue reminders, and the pending list in date order |
+| `agentMemories` | `{ userId: 1, key: 1 }` | **unique** (planned) | One value per key per user, and the upsert target |
 
 Notes:
 - The first key is always `userId`, so every query is scoped to one user and index-supported. The one exception is the agent memory collections (4.10), whose indexes are created by the library.
@@ -534,7 +576,8 @@ Enforce rules in **three layers**:
 | `users.timeZone` is a valid IANA zone name | service layer |
 | `reminders.remindOn` matches `YYYY-MM-DD`, is a real date, and is not in the past (user's time zone) | all layers (the past check in the service layer) |
 | `reminders.amount > 0` when present. `kind` and `status` are in their enums | all layers |
-| At most one pending wishlist item holds `priority` | partial unique index, plus a service-layer 409 |
+| At most one pending `asap` and one pending `priority` wishlist item per `(userId, contextId)` | partial unique index, plus service-layer 409 (`ConflictException`) |
+| `wishlistContexts.name` is unique per user | unique index (`{ userId: 1, name: 1 }`) |
 | `agentMemories.key` is unique per user and a user has at most 50 | unique index, service layer |
 
 ## 7. Derived values and saved metrics
@@ -605,6 +648,8 @@ MongoDB multi-document transactions require a **replica set**, including in deve
 | Undo a purchase | Revert the item, then insert a compensating log (do not delete the old one) |
 | Update base salary | Update `users`, insert `recordLogs` (`dailyMetrics` is not recomputed) |
 | Create, edit or delete an expense | Write `expenses`, insert `recordLogs` (`dailyMetrics` is not recomputed) |
+| Mark an expense as paid | Insert `recordLogs` (`action: 'paid'`, `sourceCollection: 'expenses'`) after duplicate-date check |
+| Create wishlist batch | Find or create `wishlistContexts`, then insert all `wishlistItems` under `contextId` in one transaction |
 | Delete a conversation | Delete the `conversations` document and its `messages` in one transaction. Then delete the thread's `checkpoints` and `checkpoint_writes` with the checkpointer's `deleteThread(threadId)`. This step may use a different client, so it cannot join the transaction. Make it idempotent and safe to retry. |
 | Delete an account that has no records | Delete `accountEntries` document (a single write, no transaction needed) |
 | Swap wishlist priorities | In one transaction, update the item that leaves the shared level first (so the partial unique index never sees two), then the other. No `recordLogs` entry. |
@@ -618,6 +663,7 @@ The unique index on `entryRecords` also protects against a double-click or two t
 - **Accounts (`accountEntries`):** hard delete only if the account has no `entryRecords`. Otherwise set `archivedAt`. Archived accounts disappear from the dialog and from current totals, but their past records still feed history and charts. The delete button in the dialog calls one endpoint, and the server picks delete or archive.
 - **Daily records (`entryRecords`):** editing overwrites. Deleting a single day's record is allowed (the balance then carries forward from the previous day), and it is logged.
 - **Expenses, wishlist items, conversations, messages:** hard delete. History survives in `recordLogs` snapshots.
+- **Wishlist contexts (`wishlistContexts`):** hard delete; unassigns `contextId: null` on any `wishlistItems` linked to that context.
 - **Reminders:** hard delete. They are not logged, so nothing remains in `recordLogs`. A `done` reminder stays until the user deletes it.
 - **Agent memories (`agentMemories`):** hard delete, one or all, when the user asks the assistant to forget. Removed with the user account.
 - **Agent memory (`checkpoints`, `checkpoint_writes`):** deleted with their conversation, and trimmed by the retention policy in 4.10.
@@ -631,17 +677,18 @@ All routes are under `/api` (matching the dev proxy) and scoped to the authentic
 
 | Resource | Endpoints |
 |---|---|
-| Profile | `GET /api/user`, `user` (salary, unemployed flag) |
-| Account entries | `GET/POST /api/account-entries`, `PATCH/DELETE /api/account-entries/:id` |
-| Entry records | `GET /api/entry-records?day=YYYY-MM-DD` (accounts with that day's balance, or last known), `PUT /api/entry-records/:day` (bulk upsert from the dialog, any past day or today), `GET /api/entry-records?from=&to=` (range for charts). If the body would replace existing balances and does not include `confirmReplace: true`, the server responds **409 Conflict** with the list of affected accounts (existing balance and proposed balance) and writes nothing. The client shows the warning, then resends with `confirmReplace: true`. |
-| Expenses | `GET/POST /api/expenses`, `PATCH/DELETE /api/expenses/:id`, `GET /api/expenses/total?month=` |
-| Wishlist | `GET/POST /api/wishlist`, `PATCH/DELETE /api/wishlist/:id`, `POST /api/wishlist/:id/purchase`, `POST /api/wishlist/:id/undo-purchase`, `POST /api/wishlist/swap-priority` (body: the two item ids and their new levels, applied together or not at all) |
-| Reminders | `GET/POST /api/reminders`, `PATCH/DELETE /api/reminders/:id`, `POST /api/reminders/:id/complete`, `GET /api/reminders/due` (pending, `remindOn` today or earlier) |
-| Agent memories | `GET /api/agent-memories`, `DELETE /api/agent-memories/:key`, `DELETE /api/agent-memories` (forget all). Saves come only from the assistant, after confirmation. |
-| Record logs | `GET /api/record-logs?type=&cursor=&limit=` (read-only) |
+| Profile | `GET /api/user`, `PATCH /api/user` (salary, unemployed flag) |
+| Account entries | `GET/POST /api/account-entries`, `GET/PATCH/DELETE /api/account-entries/:id` |
+| Entry records | `GET /api/entry-records`, `POST /api/entry-records`, `POST /api/entry-records/upsert`, `DELETE /api/entry-records/:id`, `DELETE /api/entry-records` |
+| Expenses | `GET/POST /api/expenses`, `GET/PATCH/DELETE /api/expenses/:id`, `GET /api/expenses/total?month=`, `GET /api/expenses/pending-payables`, `POST /api/expenses/:id/pay` |
+| Wishlist | `GET/POST /api/wishlist`, `GET/PATCH/DELETE /api/wishlist/:id`, `PATCH /api/wishlist/:id/type`, `POST /api/wishlist/:id/purchase`, `POST /api/wishlist/:id/undo-purchase`, `GET/POST /api/wishlist/contexts`, `DELETE /api/wishlist/contexts/:id`, `POST /api/wishlist/batch` |
+| Reminders *(planned)* | `GET/POST /api/reminders`, `PATCH/DELETE /api/reminders/:id`, `POST /api/reminders/:id/complete`, `GET /api/reminders/due` |
+| Agent memories *(planned)* | `GET /api/agent-memories`, `DELETE /api/agent-memories/:key`, `DELETE /api/agent-memories` |
+| Record logs | `GET /api/record-logs` (read-only) |
+| Daily metrics | `POST /api/daily-metrics/compute`, `GET /api/daily-metrics/allowance?day=` |
 | Dashboard | `GET /api/dashboard/summary` (latest `dailyMetrics` row plus today's allowance), `GET /api/dashboard/trend` (`dailyMetrics` for the last 30 days, with missing days carried forward) |
-| Conversations | `GET/POST /api/conversations`, `PATCH/DELETE /api/conversations/:id` |
-| Messages | `GET /api/conversations/:id/messages?cursor=`, `POST /api/conversations/:id/messages` (streams the assistant reply). A reply to a pending confirmation is a normal message on this endpoint. The graph resolves it from its saved state, so no separate approve endpoint is needed. |
+| Conversations | `GET/POST /api/conversations`, `GET/PATCH/DELETE /api/conversations/:id` |
+| Messages | `GET/POST /api/conversations/:id/messages`, `POST /api/conversations/:id/messages/send` (invokes the AI agent; confirmation replies go through this endpoint and resume the paused graph state) |
 
 Mapping rules (done in the Angular repository layer, per T19):
 - The API returns `_id` (string) and ISO date strings. The repository layer maps `_id` to `id`.
@@ -700,7 +747,7 @@ Seed the development database so the frontend and backend show the same data:
 12. How does the assistant decide what is safe to spend? **The rules in section 7.1 (confirmed).**
 13. Is the "am I spending too much" check stored? **No. It is conversational only (4.8).**
 14. Is cross-conversation memory part of the design? **Yes, as `agentMemories` (4.12), because `memory.tool.ts` needs it. Saves need a confirm turn.**
-15. Which wishlist level allows only one pending item? **Only `priority` (4.5).**
+15. Which wishlist level allows only one pending item? **`asap` and `priority` (one each per `(userId, contextId)`, updated from `priority`-only in 4.5).**
 16. How are reminders delivered? **In-app only: listed on request and at the first message of a new conversation (4.11).**
 
 ### Still open

@@ -17,9 +17,9 @@ Architecture and implementation status of the AI chat assistant module (`apps/sa
 
 The assistant is a **LangGraph state machine** inside **NestJS**.
 
-- **Jev (TypeSafe AI)** classifies intent.
-- **Google Gemini** extracts slots, rewrites follow-up queries, and writes replies.
-- **Deterministic code** handles policy, routing, risk and all numbers.
+- **Jev (TypeSafe AI)** classifies intent, checks semantic policy, detects follow-ups/wishlist domain/pending payables, resolves confirmations, and matches entity names (`resolveEntityMatch`).
+- **Google Gemini** extracts slots, rewrites follow-up queries, writes replies, searches products, and drives an autonomous tool-calling agent lane (`agent-plan` / `agent-tools`).
+- **Deterministic code** handles policy, routing, risk, financial analysis (`analysis/` pure functions), and all numbers.
 - **MongoDB checkpoints** persist state, and writes need an explicit human confirmation.
 
 It is a daily-money assistant for one user: balances, spending, expenses, wishlist and reminders. Large purchases, loans, investing, and tax or legal advice are out of scope ([4.6](#46-boundaries-and-legal-safety)).
@@ -40,7 +40,7 @@ chat/
     |-- agent.service.ts            # Entry point: pause detection, compound-query splitting, per-thread queue
     |
     |-- graph/
-    |   |-- agent.graph.ts          # StateGraph builder: 15 nodes, edges, checkpointer
+    |   |-- agent.graph.ts          # StateGraph builder: 17 nodes, edges, checkpointer
     |   |-- agent.state.ts          # State schema (Annotation.Root)
     |   |-- agent.routers.ts        # Conditional routing functions
     |   |-- pending-action.schema.ts# Zod schema for PendingAction and ConflictItem
@@ -50,27 +50,31 @@ chat/
     |       |-- load-context        # Profile, time zone, today, due-reminder count
     |       |-- state-guard         # Reset or preserve state between turns
     |       |-- classify-intent     # Jev intent classification
+    |       |-- agent-plan          # Autonomous Gemini planner (bound tools, max 8 steps)
+    |       |-- agent-tools         # ToolNode wrapper with repeat & web-call guards
     |       |-- rewrite-query       # Gemini: follow-up -> standalone query
     |       |-- extract-slots       # Gemini: slot extraction
     |       |-- clarify             # Clarification questions
     |       |-- capability-check    # Policy rules
     |       |-- blocked             # Refusal reason
-    |       |-- read-data           # Read tools / product search
-    |       |-- analyze             # STUB: analysis intents
+    |       |-- read-data           # Read tools / product search / pending payables
+    |       |-- analyze             # Runs deterministic safeToSpend() analysis
     |       |-- prepare-action      # Builds pending_action
     |       |-- confirm-first       # interrupt() only
     |       |-- resolve-confirmation# Interprets the user's reply to a pending action
-    |       |-- execute-write       # Runs approved writes
+    |       |-- execute-write       # Runs approved writes via dispatchMap
     |       \-- respond             # Gemini reply (every path ends here)
     |
-    |-- intent/                     # Intent taxonomy, types, risk tiers, score-to-result
+    |-- intent/                     # Intent taxonomy, types, risk tiers, score-to-result, state-guards, assistant-profile
     |   \-- classifiers/            # jev.client.ts, jev.classifier.ts, jev.questions.ts; keyword.classifier.ts (stub)
-    |-- llm/                        # gemini.service, slot-extractor, query-rewriter, reply-writer, prompts/
+    |-- llm/                        # gemini.service, agent-model.service, slot-extractor, query-rewriter, reply-writer, prompts/
     |-- capabilities/               # CapabilityCheckService + rules/ (7 rules)
-    |-- tools/                      # read.tool, write.tool, product-search.service, date-utils, data-tools
-    |                               # memory.tool.ts and tool-registry.ts are stubs
+    |-- analysis/                   # Pure financial math: safe-to-spend, cashflow-projection, burn-rate, price-sanity
+    |-- tools/                      # read.tool, write.tool, product-search.service, price-lookup.service,
+    |                               # research.tools, proposal.tools, tool-registry, tool-envelope, date-utils, data-tools
+    |                               # memory.tool.ts is a stub
     |-- observability/              # Per-turn logging (writes logs.json, gitignored)
-    |-- eval/                       # Offline eval harness (all stubs)
+    |-- eval/                       # Offline eval cases (cases.jsonl); eval-intents.ts and seed-cases.ts are stubs
     \-- persistence/
         |-- mongo-checkpointer.provider.ts     # MongoDBSaver on Mongoose's native client
         \-- mongoose-user-context.provider.ts  # Loads user profile, timeZone, baseSalary, netIncome
@@ -84,6 +88,7 @@ chat/
 
 - **No `undo_last`.** "Undo that" is a blocked request (`unsupported_feature`).
 - **Follow-ups go through `rewrite-query`.** Jev sets `isFollowUp=true`, and `routeAfterClassify` sends the message to `rewrite-query` before `extract-slots`. The graph structure prevents re-entering `rewrite-query`, so no extra flag is needed.
+- **Autonomous agent lane (`agent-plan` / `agent-tools`).** When `AGENT_LANE_ENABLED !== 'false'`, `goal`, `basket`, `shopping`, `wishlist_batch`, and `analysis` intents (or threads with `agentLane` / `shoppingDraft` set) route to `agent-plan`, which loops with `agent-tools` up to 8 steps before ending at `respond`.
 - **`confirm-first` only calls `interrupt()`.** On resume LangGraph restarts the paused node from its beginning, so `pending_action` is built in a separate `prepare-action` node beforehand.
 - **No extra nodes for newer features.** Reminders, wishlist swap, safe-to-spend, spending review and memory use the existing path.
 - **Compound messages are split in `agent.service`** before the graph runs ([4.2](#42-pause-detection-and-multi-intent-messages)).
@@ -118,6 +123,8 @@ flowchart TD
     Load["load-context"]
     Guard["state-guard<br/>code only"]
     Classify["classify-intent<br/>Jev, previous message as context"]
+    AgentPlan["agent-plan<br/>Gemini + bound tools"]
+    AgentTools["agent-tools<br/>ToolNode + loop guards"]
     Rewrite["rewrite-query<br/>Gemini: standalone query"]
     Slots["extract-slots<br/>Gemini: slots + standalone query"]
     Clarify["clarify<br/>sets awaiting_clarification"]
@@ -139,12 +146,19 @@ flowchart TD
 
     Load --> Guard
     Guard -->|"awaiting clarification"| Slots
+    Guard -->|"agentLane or shoppingDraft"| AgentPlan
     Guard -->|"otherwise"| Classify
 
+    Classify -->|"agent intent / analysis (lane enabled)"| AgentPlan
     Classify -->|"B: non-domain"| Respond
     Classify -->|"unknown"| Clarify
     Classify -->|"isFollowUp=true (C, D, E)"| Rewrite
     Classify -->|"isFollowUp=false (C, D, E)"| Slots
+
+    AgentPlan -->|"tool_calls"| AgentTools
+    AgentPlan -->|"done or agentStop"| Respond
+    AgentTools -->|"continue"| AgentPlan
+    AgentTools -->|"agentStop"| Respond
 
     Rewrite --> Slots
 
@@ -203,6 +217,10 @@ The graph state in `agent.state.ts` uses `Annotation.Root`, the style the LangGr
 | `context` | `TurnContext \| null` | userId, today, timeZone, etc. |
 | `rewrittenQuery` | `string \| null` | Output of `rewrite-query` |
 | `queued_queries` | `string[]` | Remaining sub-queries of a split compound message |
+| `shoppingDraft` | `any \| null` | In-progress shopping/bundle draft in the autonomous agent lane |
+| `agentSteps` | `number` | Planner step counter in the `agent-plan` / `agent-tools` loop |
+| `agentStop` | `string \| null` | Loop stop reason (`max_steps`, `model_error`, `repeat_tool`, `max_web_calls`) |
+| `agentLane` | `boolean` | Keeps multi-turn threads inside the autonomous agent lane |
 
 **`pending_action` validation.** It is saved to Mongo and read back on a later turn, possibly after a deploy. `resolve-confirmation` parses it with `PendingActionSchema.safeParse`; if parsing fails the action is cancelled, so a malformed or outdated action never reaches `execute-write`.
 
@@ -267,17 +285,17 @@ Intent names are illustrative; the final names live in `intent.types.ts`.
 | Capability | Group | Confirm first | Notes |
 |---|---|---|---|
 | Read balances, Total Fund, Actual Cash, Health, Growth, Today's Allowance, 30-day trend | C | no | `read_balances` and `read_allowance` via `read.tool.ts`, never the model |
-| Read expenses, wishlist, record logs, reminders, profile | C | no | Record logs are read-only; `read_reminders` handler is not wired yet |
-| Search products | C | no | `search_products` -> `ProductSearchService` |
+| Read expenses, pending payables, wishlist, record logs, reminders, profile | C | no | `read_expenses` routes to `getPendingPayables()` when Jev detects pending/upcoming/late payables; record logs are read-only; `read_reminders` handler is not wired yet |
+| Search products | C | no | `search_products` -> `ProductSearchService` (also `PriceLookupService` for price stats) |
 | Update base salary and employment status | D | yes | Unemployed forces salary 0; subject to `policy-flag.rule.ts` |
-| Account entries: create, rename, delete | D | yes | Type is locked once records exist; create is wired, rename/delete not yet wired |
+| Account entries: create, rename, delete | D | yes | Type is locked once records exist; create is wired, rename/delete return "not available yet" in `prepare-action` |
 | Entry records: save, change or delete a day's balance | D | yes, and again before replacing a balance | No future days |
-| Expenses: create, edit, delete | D | yes | |
-| Wishlist: create, edit, delete, mark purchased, undo purchase | D | yes | |
+| Expenses: create, edit, delete, mark as paid | D | yes | `create_expense`, `update_expense`, and `mark_expenses_paid` (within past 7 days to today) |
+| Wishlist: create, batch create with context, edit, delete, mark purchased, undo purchase | D | yes | `manage_wishlist_batch` / `create_wishlist_batch` creates a `wishlistContexts` group and items in one transaction |
 | Wishlist: swap priority | D | yes (one confirmation) | [4.8](#48-wishlist-priority-swap) |
-| Reminders: create, edit, complete, delete | D | yes | Planned; handlers not wired yet ([4.7](#47-reminders-and-relative-dates)) |
+| Reminders: create, edit, complete, delete | D | yes | Planned; handlers return "not available yet" in `prepare-action` ([4.7](#47-reminders-and-relative-dates)) |
 | Memory: list, save, forget | C and D | save and forget | Planned; `memory.tool.ts` is a stub ([4.10](#410-agent-memory)) |
-| Affordability, safe spending range, when-available, what-if | E | no | [4.9](#49-safe-to-spend-and-spending-review) |
+| Affordability, safe spending range, when-available, what-if | E | no | Routes to `agent-plan` when `AGENT_LANE_ENABLED !== 'false'`, otherwise `analyze` ([4.9](#49-safe-to-spend-and-spending-review)) |
 | Spending review ("am I spending too much?") | E | no | Conversational only |
 | Greetings, "what can you do?" | B | no | Handled in `respond` via `smalltalk()` |
 
@@ -286,7 +304,7 @@ Intent names are illustrative; the final names live in `intent.types.ts`.
 | Tier | Intents |
 |---|---|
 | low | `manage_memory`, `manage_reminder` |
-| medium | `update_base_salary`, `manage_account_entry`, `manage_expense`, `manage_wishlist`, `swap_wishlist_priority` |
+| medium | `update_base_salary`, `manage_account_entry`, `manage_expense`, `manage_wishlist`, `manage_wishlist_batch`, `swap_wishlist_priority` |
 | high | `manage_entry_record` |
 
 ### 4.6 Boundaries and legal safety
@@ -330,23 +348,20 @@ Reminders use the normal write path.
 - It is one `pending_action` (`tool: swapWishlistPriority`) showing both items before and after. One confirmation, and both changes apply in one transaction or neither does.
 - Undoing a purchase into a taken `priority` slot uses the same 409 and swap.
 
-### 4.9 Safe-to-spend and spending review
+### 4.9 Safe-to-spend, analysis modules, and spending review
 
-> [!WARNING]
-> `analyze.node.ts` is a stub that returns `{}`, and the `analysis/` directory does not exist yet. The routing to `analyze` works; the computation does not.
+Deterministic financial computations live in `analysis/`:
 
-**Safe-to-spend** (planned in `analysis/safe-to-spend.ts`)
+- **`analysis/safe-to-spend.ts` (`safeToSpend`):** Computes `verdict` (`safe`, `tight`, `not_safe`), `S`, `allowanceBefore`, `allowanceAfter`, `safeRange`, `earliestPayday`, `assumptions`, `isStale`, and `daysUntilNextPayday`, using `SAFE_SHARE = 0.5`, `MAX_PAYDAYS_AHEAD = 12`, and `STALE_DAYS = 3`.
+- **`analysis/cashflow-projection.ts` (`cashflowProjection`):** Projects daily balances from `fromDate` to `toDate` given opening balance, net salary, `salaryDays`, recurring `expenses`, `setAside`, and optional `whatIfInflows`, returning `series`, `endPosition`, `lowestPoint`, and `assumptions`.
+- **`analysis/burn-rate.ts` (`estimateBurnRate`):** Estimates average daily burn rate, confidence (`low`/`medium`/`high` from record count), and flags `largeDays` exceeding `2.5x` average.
+- **`analysis/price-sanity.ts` (`priceSanity`):** Baseline price sanity check (`normal`, `high`, `low`).
 
-- `read-data` fetches the inputs (base salary, payday dates, Actual Cash, Total Fund, expenses, latest balance day). `analyze` calls the function. Gemini only words the reply.
-- Result is a small plain object: verdict (`safe`, `tight`, `not_safe`), the allowance before and after, the safe range or earliest payday, assumptions, and a stale flag.
-- Intents: `check_affordability` (now), `check_spending_range` (N days), `estimate_when_available`. "Next month" is evaluated at next month's first payday.
-- The amount comes from a wishlist item or a number the user gives.
+The `analyze` node invokes `safeToSpend` using `accounts`, `profile`, `daysUntilNextPayday`, and `slots.amount`, storing the result in `readResult` for `respond` (which formats it via `ReplyWriter` and appends an estimate disclaimer). When `AGENT_LANE_ENABLED !== 'false'`, `routeAfterClassify` routes `analysis` intents to the autonomous `agent-plan` lane instead.
 
 **Spending review** ("am I spending too much?")
 
-- Intent `spending_review`, with a `spending_review` state field holding the questions asked and answers given.
-- `clarify` asks one question per turn (food, transport, subscriptions, groceries, leisure, etc.); answered questions are skipped.
-- `MAX_REVIEW_QUESTIONS = 5`. After the last answer, or when the user stops answering, `analyze` runs with what it has and says what was missing. The answers become a daily figure compared with Today's Allowance.
+- Intent `spending_review` is defined in the taxonomy, though a dedicated `spending_review` state field and multi-turn question loop in `clarify` / `analyze` are not yet wired in `agent.state.ts`.
 - Conversational only: answers are not written to any collection.
 
 ### 4.10 Agent memory
@@ -362,7 +377,23 @@ Planned design:
 - Code validates a save before `prepare-action`: key format, value of at most 300 characters, and nothing that looks like a password or a long digit string.
 - Data that already exists in collections (balances, salary, expenses) is never saved as memory.
 
-### 4.11 Observability
+### 4.11 Model configuration & autonomous agent tools
+
+**Models and thinking level** (`configuration.ts`, `gemini.service.ts`, `agent-model.service.ts`, `product-search.service.ts`):
+
+- `GEMINI_MODEL`, `AGENT_MODEL`, and `PRODUCT_SEARCH_MODEL` default to `gemini-3.5-flash-lite`.
+- `GeminiService` and `AgentModelService` both configure `thinkingConfig: { thinkingLevel }` from `THINKING_LEVEL` (`LOW`, `MEDIUM`, or `HIGH`, defaulting to `MEDIUM`).
+
+**Agent lane & tool infrastructure** (`agent-plan`, `agent-tools`, `tools/`):
+
+- `AgentModelService.bindTools()` binds tools for `agent-plan`. In `agent.graph.ts`, `deps.agentTools` defaults to `[]` unless supplied by the caller.
+- `ToolRegistry` (`tool-registry.ts`) registers named `ExecutableTool` instances and executes them with `ToolExecutionContext` (`userId`, `timeZone`, `conversationId`), returning a standard `ToolEnvelope` (`ok`, `data`, `error`, `asOf`, `stale`, `truncated`, `notes`).
+- `ResearchTools` (`research.tools.ts`) provides `webSearch` (with a privacy filter blocking financial terms such as `salary`, `balance`, `account`, `php `, `₱`, `fund`, `savings`), `webFetch` (blocking private/local IP ranges), `fxRate`, and `checkBuildCompleteness` (checks PC builds for CPU, GPU, RAM, Motherboard, PSU, Storage, Case).
+- `PriceLookupService` (`price-lookup.service.ts`) wraps `ProductSearchService` to return `min`, `max`, `median`, `offerCount`, `sources`, `priceBasis`, and `checkedAt`.
+- `ProposalTools` (`proposal.tools.ts`) produces structured proposal payloads (`proposeWishlistBatch`, `proposeReminder`, `proposeMemory`) without writing directly.
+- `reply.prompt.ts` includes guidance rules for a buying-safety checklist, PC/bundle completeness nudges, large-day burn-rate checks, stale price-watch prompts, and purchase-window advice.
+
+### 4.12 Observability
 
 `ObservabilityService` keeps a per-turn log of every node, LLM call, tool call and the final response.
 
@@ -387,7 +418,7 @@ Runs first on every fresh turn. Resolves `userId`, fetches the profile (`display
 
 ### `state-guard`
 
-Runs after `load-context` on fresh turns only. If `awaiting_clarification` is set and the turn count is within `maxClarificationTurns` (default 2, checked with `>`), it keeps `intentResult` and `slots` so `extract-slots` can reuse them. Otherwise it clears `intentResult`, `slots`, `readResult`, `rewrittenQuery`, and `clarification_turns`. It never touches `pending_action`.
+Runs after `load-context` on fresh turns only. If `awaiting_clarification` is set and the turn count is within `maxClarificationTurns` (default 2, checked with `>`), it keeps `intentResult` and `slots` so `extract-slots` can reuse them. Otherwise it clears `intentResult`, `slots`, `readResult`, `rewrittenQuery`, and `clarification_turns`. It never touches `pending_action`. `routeAfterGuard` routes to `extract-slots` when `awaiting_clarification` is set, to `agent-plan` when `state.agentLane || state.shoppingDraft` is truthy, and otherwise to `classify-intent`.
 
 **Improvements**
 - A limit of 2 may be too tight for wishlist and expense creation; consider 3 or a per-group setting.
@@ -395,12 +426,24 @@ Runs after `load-context` on fresh turns only. If `awaiting_clarification` is se
 
 ### `classify-intent`
 
-Sends the latest user message and the previous assistant reply to Jev (`classifyIntent` runs 4 parallel questions: `intent`, `prohibited_advice_or_topic`, `is_follow_up_or_elliptical`, `is_wishlist_domain`). `scoreToResult` applies the wishlist domain gate (reallocating expense/review mass to wishlist when `is_wishlist_domain >= 0.7`), `minConfidence`, `minMargin`, and multi-intent `secondary` for `non-domain` and `read` groups; if thresholds aren't met the result is `unknown`. `applyStateGuards` in `state-guards.ts` blocks stray confirmation/denial replies (`yes`, `no`, `confirm`, `deny`, `cancel`) when there is no `pending_action`. Writes `IntentResult` to state, and `routeAfterClassify` sends it to `rewrite-query`, `respond`, `clarify` or `extract-slots`.
+Sends the latest user message and the previous assistant reply to Jev (`classifyIntent` runs 4 parallel questions: `intent`, `prohibited_advice_or_topic`, `is_follow_up_or_elliptical`, `is_wishlist_domain`). `scoreToResult` applies the wishlist domain gate (reallocating expense/review mass to wishlist when `is_wishlist_domain >= 0.7`), `minConfidence`, `minMargin`, and multi-intent `secondary` for `non-domain` and `read` groups; if thresholds aren't met the result is `unknown`. `applyStateGuards` in `state-guards.ts` blocks stray confirmation/denial replies (`yes`, `no`, `confirm`, `deny`, `cancel`) when there is no `pending_action`. Writes `IntentResult` to state, and `routeAfterClassify` sends `goal`/`basket`/`shopping`/`wishlist_batch` and `analysis` intents to `agent-plan` (when `AGENT_LANE_ENABLED !== 'false'`), or routes to `respond`, `clarify`, `rewrite-query`, or `extract-slots`.
 
 **Improvements**
 - The keyword classifier fallback exists as a stub but is never called when Jev fails.
 - Only the primary intent is used by `capability-check` and `extract-slots`, so a secondary write intent is silently dropped.
 - `previousAssistantMessage` may be a clarification question; consider skipping those.
+
+### `agent-plan`
+
+Autonomous planning node for the agent lane. Enforces `MAX_AGENT_STEPS = 8` (returning `agentStop: 'max_steps'` if reached), prepends `buildAgentSystemPrompt()` if no `SystemMessage` is present, and invokes `AgentModelService` with bound tools (`deps.agentTools`). On model errors it returns a safe `AIMessage` and `agentStop: 'model_error'`. `routeAfterAgentPlan` sends `AIMessage` tool calls to `agent-tools`, or finishes at `respond`.
+
+### `agent-tools`
+
+Wraps LangGraph's `ToolNode` for executing tool calls from `agent-plan`. Tracks repeated identical tool calls (`name` + `args`, stopping with `agentStop: 'repeat_tool'`) and limits consecutive `web_search` / `web_fetch` calls to `MAX_WEB_CALLS = 6` (`agentStop: 'max_web_calls'`). `routeAfterAgentTools` loops back to `agent-plan` or exits to `respond` when `agentStop` is set.
+
+**Improvements**
+- Pass the registered LangChain tool definitions into `AgentService` / `buildGraph` (`deps.agentTools` currently defaults to `[]`).
+- Move `consecutiveWebCalls` and `lastToolCallKey` from factory closure variables into graph state if per-thread isolation across concurrent invocations is required.
 
 ### `rewrite-query`
 
@@ -442,7 +485,7 @@ Ensures a refusal reason always exists before `respond`. If a rule has not set o
 
 ### `read-data`
 
-Routes by intent to `ReadTool` or `ProductSearchService`: `read_balances`, `read_allowance`, `read_expenses`, `read_wishlist`, `read_record_logs`, `read_profile`, `search_products`. Secondary read intents run in parallel and are combined into a `multiIntent` result. `readResult` is consumed by `respond` via `ReplyWriter`.
+Routes by intent to `ReadTool` or `ProductSearchService`: `read_balances`, `read_allowance`, `read_expenses` (checks `jevClient.checkIsPendingPayables()` to call `ReadTool.getPendingPayables()`, otherwise `getExpenses()`), `read_wishlist`, `read_record_logs`, `read_profile`, `search_products`. Secondary read intents run in parallel and are combined into a `multiIntent` result. `readResult` is consumed by `respond` via `ReplyWriter`.
 
 **Improvements**
 - `read_reminders` is declared in `intent.types.ts` but has no handler; add `ReadTool.getReminders()` and wire it.
@@ -451,21 +494,18 @@ Routes by intent to `ReadTool` or `ProductSearchService`: `read_balances`, `read
 
 ### `analyze`
 
-**Stub.** Returns `{}`. It is the landing point for `check_affordability`, `check_spending_range`, `estimate_when_available`, `spending_review` and `what_if_analysis`.
+Runs deterministic safe-to-spend analysis via `safeToSpend()` (`analysis/safe-to-spend.ts`) using `accounts`, `profile`, `daysUntilNextPayday`, and `slots.amount`, returning `{ readResult: result }` for `respond`. Landing point for analysis intents when `AGENT_LANE_ENABLED === 'false'`.
 
-**To implement**
-- `analysis/safe-to-spend.ts`, returning `{ verdict, allowance, allowanceAfter, safeRange, earliestPayday, assumptions, isStale }` ([4.9](#49-safe-to-spend-and-spending-review)).
-- `resolve-relative-date.ts` to map phrases like "this weekend" or "next payday" to `YYYY-MM-DD` using `context.today` and `context.timeZone`.
-- A question-loop driver for `spending_review` that picks the next unanswered question and hands off to `clarify`.
-- A stale flag (computed in `load-context` or `read-data`) on every result.
-- All numbers computed in TypeScript; the reply prompt must forbid Gemini from doing arithmetic.
+**Improvements**
+- Ensure `read-data` or `load-context` populates `accounts`, `profile`, `daysUntilNextPayday`, and `latestEntryDay` on the `analyze` path when `agent-plan` is disabled.
+- Wire `cashflowProjection`, `estimateBurnRate`, and a `spending_review` question-loop driver into `analyze` / `clarify` for the remaining analysis intents.
 
 ### `prepare-action`
 
-Builds the `PendingAction` shown for confirmation. Handles `update_base_salary`, `manage_expense`, `manage_wishlist` (create, update, delete, purchase), `swap_wishlist_priority`, `manage_account_entry` (create) and `manage_entry_record` (the default). For updates and deletes it resolves the existing record by name via `WriteTool.resolveExpense()` / `resolveWishlistItem()` so the message can show current vs proposed values, and for wishlist creation it backfills `description` from recent `search_products` results if present. On a 409 it rebuilds with `conflict` set. Results expire after `expiryMs` (default 10 minutes), and the description is emitted as an `AIMessage`.
+Builds the `PendingAction` shown for confirmation. Handles `update_base_salary`, `manage_expense` (create, update, `mark_expenses_paid`), `manage_wishlist` (create, update, delete, purchase), `swap_wishlist_priority`, `manage_account_entry` (create), and `manage_entry_record` (the default). Explicitly returns a "not available yet" message for `manage_reminder`, `manage_memory`, `rename_account`, and `delete_account`. For updates and deletes it resolves the existing record by name via `WriteTool.resolveExpense()` / `resolveWishlistItem()` so the message can show current vs proposed values, and for wishlist creation it backfills `description` from recent `search_products` results if present. On a 409 it rebuilds with `conflict` set. Results expire after `expiryMs` (default 10 minutes), and the description is emitted as an `AIMessage`.
 
 **Improvements**
-- `manage_reminder` and `manage_memory` (and rename/delete for `manage_account_entry`) have no branch and fall through to the `manage_entry_record` default, producing a wrong confirmation. Add dedicated branches.
+- Add dedicated branches for `manage_wishlist_batch`, `manage_reminder`, `manage_memory`, and rename/delete for `manage_account_entry`.
 - Fuzzy name resolution can silently pick the wrong record ("Meralco" vs "Meralco Electric"); show the resolved name in the confirmation.
 - If args are empty, route to `clarify` instead of `confirm-first`.
 - Validate the built `PendingAction` with `PendingActionSchema` here as well as in `resolve-confirmation`, and read `expiryMs` from `ConfigService` (e.g. `PENDING_ACTION_EXPIRY_MS`).
@@ -476,29 +516,25 @@ The human-in-the-loop pause. Its only logic is `interrupt({ pending_action })`. 
 
 ### `resolve-confirmation`
 
-First node after a resume. Parses `pending_action` with `PendingActionSchema` (cancels if invalid), cancels if expired, then calls `JevClient.resolveConfirmationResponse()` to classify the reply as `confirm`, `deny`, `correction` or `new_request`. The result is written to `pending_action.resolution` and `routeAfterResolve` picks the next node.
+First node after a resume. Parses `pending_action` with `PendingActionSchema` (cancels if invalid), cancels and informs the user if expired, then calls `JevClient.resolveConfirmationResponse()` to classify the reply as `confirm`, `deny`, `correction` or `new_request` (falling back to `deny` on error). The result is written to `pending_action.resolution` and `routeAfterResolve` picks the next node.
 
 **Improvements**
 - `cancel` can only come from expiry or a malformed action, not from the user saying "cancel that". Add it to Jev's options.
-- On a Jev error the fallback is `new_request`, which loses the pending action. `deny` is safer.
-- Tell the user when an action expired (e.g. an `expiredAction` flag so `respond` can say it timed out).
 
 ### `execute-write`
 
-Runs the confirmed action by dispatching on `pending_action.tool` / `intent` to `WriteTool`: `update_salary`, `update_expense`, `create_expense`, `create_wishlist`, `update_wishlist` / `purchase_wishlist` / `delete_wishlist`, `swap_wishlist_priority`, `create_account_entry`, and `update_balance` (the default). If a balance update returns a `conflict`, it stores it in `pending_action.conflict` and `routeAfterExec` loops to `prepare-action`. On success it sets `writeResult` and clears `pending_action` and `awaiting_clarification`; on error it sets `writeResult.error` and clears `pending_action`.
+Runs the confirmed action via `dispatchMap` on `pending_action.tool` / `intent` to `WriteTool`: `update_salary` / `update_base_salary`, `mark_expenses_paid`, `update_expense`, `create_expense`, `create_wishlist`, `create_wishlist_batch` / `manage_wishlist_batch`, `update_wishlist` / `purchase_wishlist` / `delete_wishlist`, `swap_wishlist_priority`, `create_account_entry`, and `update_balance` (the default). If a balance update returns a `conflict`, it stores it in `pending_action.conflict` and `routeAfterExec` loops to `prepare-action`. On success it sets `writeResult` and clears `pending_action` and `awaiting_clarification`; on error it sets `writeResult.error` and clears `pending_action`.
 
 **Improvements**
-- Replace the `if/else if` chain with a dispatch map.
-- `manage_reminder` and `manage_memory` (and rename/delete for `manage_account_entry`) have no handler and wrongly fall into `update_balance`.
+- Add handlers for `manage_reminder`, `manage_memory`, and rename/delete for `manage_account_entry` (currently blocked in `prepare-action`, though the `update_balance` fallback in `dispatchMap` would still catch unguarded calls).
 - Enforce idempotency by checking the action `id` against a short-lived set, so a double-sent confirmation doesn't write twice.
 - Normalize `WriteTool` errors (e.g. "Cast to ObjectId failed...") into user-friendly messages.
 
 ### `respond`
 
-Final node on every path. First checks `UNCERTAINTY_REGEX` (e.g. "what should I do?", "what's next?") and proactively queries `ReadTool.getBalances()` and `getPendingPayables()` to report missing today's balances or upcoming payables. Otherwise picks the reply in this order: blocked/invalid, deny/cancel, non-domain smalltalk, write result, clarification/unknown, analysis disclaimer, read result (via `ReplyWriter`), write-result fallback, generic error. Prepends a due-reminder line on the first human turn if `dueReminderCount > 0`. Afterwards it clears `readResult`, `writeResult`, and `pending_action`, and clears `awaiting_clarification` unless still clarifying.
+Final node on every path. First checks `UNCERTAINTY_REGEX` (e.g. "what should I do?", "what's next?") and proactively queries `ReadTool.getBalances()` and `getPendingPayables()` to report missing today's balances or upcoming payables. Otherwise picks the reply in this order: blocked/invalid, deny/cancel, non-domain smalltalk, write result, clarification/unknown, analysis result (via `ReplyWriter` plus estimate disclaimer), read result (via `ReplyWriter`), write-result fallback, generic error. Prepends a due-reminder line on the first human turn if `dueReminderCount > 0`. Afterwards it clears `readResult`, `writeResult`, and `pending_action`, and clears `awaiting_clarification` unless still clarifying.
 
 **Improvements**
-- The analysis reply is a hardcoded placeholder; pass the `analyze` result to `ReplyWriter` once it exists.
 - `writeResult` is handled in two branches; consolidate.
 - The reminder line only shows on the first turn of a thread; it should show on the first message of a session (flag set in `load-context`).
 - Join multiple non-domain replies with `\n\n`, or reply to the most specific one.
@@ -508,15 +544,15 @@ Final node on every path. First checks `UNCERTAINTY_REGEX` (e.g. "what should I 
 ## 6. Open Points
 
 **Not implemented**
-- `analyze.node.ts` and the `analysis/` directory (`safe-to-spend.ts`, `resolve-relative-date.ts`); the `spending_review` field is also missing from `agent.state.ts`.
-- `memory.tool.ts` (agent memory), `tool-registry.ts`, `keyword.classifier.ts`, `intent-classifier.interface.ts`.
-- `read_reminders` in `read-data`, `manage_reminder` and `manage_memory` (and rename/delete for `manage_account_entry`) in `prepare-action` and `execute-write`.
+- `memory.tool.ts` (agent memory), `keyword.classifier.ts`, `intent-classifier.interface.ts`.
+- `spending_review` state field in `agent.state.ts` and multi-turn review loop; wiring `agentTools` from `AgentService` into `buildGraph` (`deps.agentTools` defaults to `[]`).
+- `read_reminders` in `read-data`, `manage_reminder` and `manage_memory` (and rename/delete for `manage_account_entry`) execution in `prepare-action` and `execute-write`.
 - `ReminderCounter` implementation in `agent.module.ts`.
 - Push or email reminders (needs a scheduler).
 
 **Needs a decision or follow-up**
 - `LARGE_AMOUNT_MULTIPLE = 6` is a placeholder.
-- Eval harness (`eval-intents.ts`, `cases.jsonl`, `seed-cases.ts`) is empty. New intents also need Jev questions in `jev.questions.ts` and eval cases (reminders, wishlist swap, safe-to-spend boundaries, out-of-scope topics, large amounts, memory refusals).
+- `eval-intents.ts` and `seed-cases.ts` are empty stubs (`cases.jsonl` contains 6 initial evaluation scenarios). New intents also need Jev questions in `jev.questions.ts` and eval cases (reminders, wishlist swap, safe-to-spend boundaries, out-of-scope topics, large amounts, memory refusals).
 - After installing the checkpointer, confirm the single `mongodb` driver version, `getClient()` on the installed Mongoose, and whether the saver has a `ttl` option ([4.3](#43-mongodb-checkpointer)).
 
 Node-level improvements are listed in the [Node Reference](#5-node-reference).
