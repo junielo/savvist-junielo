@@ -1,15 +1,30 @@
 import { AgentStateType } from './agent.state';
+import { AIMessage } from '@langchain/core/messages';
 
 export function routeAfterGuard(state: AgentStateType): string {
-  // Routes based on whether the user is answering a clarification question
   if (state.awaiting_clarification) {
     return 'extract-slots';
+  }
+  if (state.agentLane || state.shoppingDraft) {
+    return 'agent-plan';
   }
   return 'classify-intent';
 }
 
 export function routeAfterClassify(state: AgentStateType): string {
   const intent = state.intentResult;
+  const intentName = intent?.intent;
+  const isAgentIntent =
+    intentName?.includes('goal') ||
+    intentName?.includes('basket') ||
+    intentName?.includes('shopping') ||
+    intentName?.includes('wishlist_batch') ||
+    intent?.group === 'analysis';
+
+  if (isAgentIntent && process.env['AGENT_LANE_ENABLED'] !== 'false') {
+    return 'agent-plan';
+  }
+
   if (!intent || intent.group === 'unknown') {
     return 'clarify';
   }
@@ -19,12 +34,32 @@ export function routeAfterClassify(state: AgentStateType): string {
   if (intent.isFollowUp) {
     return 'rewrite-query';
   }
-  // Groups C (Read), D (Write), E (Analysis)
   return 'extract-slots';
 }
 
+export function routeAfterAgentPlan(state: AgentStateType): string {
+  if (state.agentStop) {
+    return 'respond';
+  }
+  const lastMessage = state.messages[state.messages.length - 1];
+  if (
+    lastMessage instanceof AIMessage &&
+    Array.isArray(lastMessage.tool_calls) &&
+    lastMessage.tool_calls.length > 0
+  ) {
+    return 'agent-tools';
+  }
+  return 'respond';
+}
+
+export function routeAfterAgentTools(state: AgentStateType): string {
+  if (state.agentStop) {
+    return 'respond';
+  }
+  return 'agent-plan';
+}
+
 export function routeAfterSlots(state: AgentStateType): string {
-  // If slots are missing or incomplete, clarify; otherwise proceed to capability/policy check
   if (state.slots?.incomplete) {
     return 'clarify';
   }

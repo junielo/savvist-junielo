@@ -10,6 +10,7 @@ import { INTENT_CLASSIFIER } from './intent/intent-classifier.token';
 import { CHECKPOINTER } from './persistence/mongo-checkpointer.provider';
 import { QueryRewriter } from './llm/query-rewriter';
 import { SlotExtractor } from './llm/slot-extractor';
+import { AgentModelService } from './llm/agent-model.service';
 import { ReadTool } from './tools/read.tool';
 import { ProductSearchService } from './tools/product-search.service';
 import { WriteTool } from './tools/write.tool';
@@ -44,6 +45,7 @@ export class AgentService {
     private readonly jevClient?: JevClient,
     @Optional() productSearchService?: ProductSearchService,
     @Optional() private readonly userContextProvider?: MongooseUserContextProvider,
+    @Optional() private readonly agentModelService?: AgentModelService,
   ) {
     this.queryRewriter = queryRewriter;
     this.graph = buildGraph(
@@ -58,6 +60,7 @@ export class AgentService {
         capabilityService: capabilityCheck,
         observability: this.observeService,
         jevClient: this.jevClient,
+        agentModelService: this.agentModelService,
         loadContext: {
           userContext: this.userContextProvider,
           defaultTimeZone: config.get<string>('AGENT_DEFAULT_TIMEZONE', 'Asia/Manila'),

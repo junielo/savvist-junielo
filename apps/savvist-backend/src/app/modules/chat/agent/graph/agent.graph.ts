@@ -4,6 +4,8 @@ import { AgentState } from './agent.state';
 import {
   routeAfterGuard,
   routeAfterClassify,
+  routeAfterAgentPlan,
+  routeAfterAgentTools,
   routeAfterSlots,
   routeAfterCapability,
   routeAfterResolve,
@@ -24,6 +26,8 @@ import { confirmFirstNodeFactory } from './nodes/confirm-first.node';
 import { resolveConfirmationNodeFactory } from './nodes/resolve-confirmation.node';
 import { executeWriteNodeFactory } from './nodes/execute-write.node';
 import { respondNodeFactory } from './nodes/respond.node';
+import { agentPlanNodeFactory } from './nodes/agent-plan.node';
+import { agentToolsNodeFactory } from './nodes/agent-tools.node';
 import { QueryRewriter } from '../llm/query-rewriter';
 import { SlotExtractor } from '../llm/slot-extractor';
 import { ReadTool } from '../tools/read.tool';
@@ -33,6 +37,7 @@ import { ReplyWriter } from '../llm/reply-writer';
 import { CapabilityCheckService } from '../capabilities/capability-check.service';
 import { ObservabilityService } from '../observability/observability.service';
 import { JevClient } from '../intent/classifiers/jev.client';
+import { AgentModelService } from '../llm/agent-model.service';
 
 export interface AgentDeps extends ClassifyIntentDeps {
   loadContext?: LoadContextDeps;
@@ -46,9 +51,12 @@ export interface AgentDeps extends ClassifyIntentDeps {
   observability?: ObservabilityService;
   capabilityService?: CapabilityCheckService;
   jevClient?: JevClient;
+  agentModelService?: AgentModelService;
+  agentTools?: any[];
 }
 
 export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) {
+  const tools = deps.agentTools ?? [];
   const graph = new StateGraph(AgentState)
     .addNode('load-context', loadContextNode(deps.loadContext))
     .addNode('state-guard', stateGuardNode(deps.stateGuard))
@@ -72,18 +80,36 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
     .addNode('resolve-confirmation', resolveConfirmationNodeFactory({ observability: deps.observability, jevClient: deps.jevClient }))
     .addNode('execute-write', executeWriteNodeFactory({ writeTool: deps.writeTool, observability: deps.observability }))
     .addNode('respond', respondNodeFactory({ replyWriter: deps.replyWriter, observability: deps.observability, readTool: deps.readTool }))
+    .addNode(
+      'agent-plan',
+      agentPlanNodeFactory({
+        agentModelService: deps.agentModelService ?? ({} as AgentModelService),
+        tools,
+      }),
+    )
+    .addNode('agent-tools', agentToolsNodeFactory(tools))
 
     .addEdge(START, 'load-context')
     .addEdge('load-context', 'state-guard')
     .addConditionalEdges('state-guard', routeAfterGuard, {
       'extract-slots': 'extract-slots',
       'classify-intent': 'classify-intent',
+      'agent-plan': 'agent-plan',
     })
     .addConditionalEdges('classify-intent', routeAfterClassify, {
       respond: 'respond',
       clarify: 'clarify',
       'rewrite-query': 'rewrite-query',
       'extract-slots': 'extract-slots',
+      'agent-plan': 'agent-plan',
+    })
+    .addConditionalEdges('agent-plan', routeAfterAgentPlan, {
+      'agent-tools': 'agent-tools',
+      respond: 'respond',
+    })
+    .addConditionalEdges('agent-tools', routeAfterAgentTools, {
+      'agent-plan': 'agent-plan',
+      respond: 'respond',
     })
     .addEdge('rewrite-query', 'extract-slots')
     .addConditionalEdges('extract-slots', routeAfterSlots, {

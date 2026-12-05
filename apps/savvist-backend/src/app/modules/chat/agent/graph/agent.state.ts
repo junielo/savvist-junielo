@@ -21,6 +21,16 @@ export const AgentState = Annotation.Root({
     reducer: (_prev, next) => next ?? [],
     default: () => [],
   }),
+  shoppingDraft: lastWrite<any | null>(null),
+  agentSteps: Annotation<number>({
+    reducer: (_prev, next) => next ?? 0,
+    default: () => 0,
+  }),
+  agentStop: lastWrite<string | null>(null),
+  agentLane: Annotation<boolean>({
+    reducer: (_prev, next) => next ?? false,
+    default: () => false,
+  }),
 });
 
 export type AgentStateType = typeof AgentState.State;

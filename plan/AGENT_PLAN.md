@@ -4,7 +4,7 @@ Plan for turning the chat assistant from a router (one message, one intent, one 
 
 Companion files: `CHAT_ASSISTANT.md`, `DATABASE.md`, `for_tool_calls.md` (the tool catalog).
 
-**Status (2026-12-05):** Phase 0, Phase 1, Phase 2, and Phase 3 are completed and verified. Ready for Phase 4.
+**Status (2026-12-05):** Phase 0, Phase 1, Phase 2, Phase 3, and Phase 4 are completed and verified. Ready for Phase 5 / wrap-up.
 
 **Contents**
 

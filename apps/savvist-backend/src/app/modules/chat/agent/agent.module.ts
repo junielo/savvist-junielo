@@ -12,6 +12,7 @@ import { ReplyWriter } from './llm/reply-writer';
 import { ReadTool } from './tools/read.tool';
 import { ProductSearchService } from './tools/product-search.service';
 import { WriteTool } from './tools/write.tool';
+import { AgentModelService } from './llm/agent-model.service';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { DashboardModule } from '../../dashboard/dashboard.module';
 import { ExpensesModule } from '../../expenses/expenses.module';
@@ -68,6 +69,7 @@ import { MongooseUserContextProvider } from './persistence/mongoose-user-context
     // 3. Capabilities, LLM & Tools
     CapabilityCheckService,
     GeminiService,
+    AgentModelService,
     QueryRewriter,
     SlotExtractor,
     ReplyWriter,
