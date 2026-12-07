@@ -9,6 +9,10 @@ import {
   getOrdinalSuffix,
   formatOrdinal,
   validateTimeZone,
+  getPaydays,
+  expandExpenseOccurrences,
+  computeDayFacts,
+  computeDailyDelta,
 } from './date-utils';
 
 describe('date-utils with timeZone', () => {
@@ -156,6 +160,61 @@ describe('date-utils with timeZone', () => {
     it('subtracts days from date', () => {
       expect(subDays('2026-11-09', 5)).toBe('2026-11-04');
       expect(subDays('2026-12-01', 1)).toBe('2026-11-30');
+    });
+  });
+
+  describe('getPaydays', () => {
+    it('returns paydays within range using salary days and clamping', () => {
+      const paydays = getPaydays('2026-02-01', '2026-03-31', 15, 30);
+      expect(paydays.map((p) => p.date)).toEqual([
+        '2026-02-15',
+        '2026-02-28', // February clamping
+        '2026-03-15',
+        '2026-03-30',
+      ]);
+    });
+
+    it('returns empty array if no salary days provided', () => {
+      const paydays = getPaydays('2026-02-01', '2026-02-28', null, null);
+      expect(paydays).toEqual([]);
+    });
+  });
+
+  describe('expandExpenseOccurrences', () => {
+    it('expands recurring expense due dates within range', () => {
+      const occurrences = expandExpenseOccurrences(
+        { dayOfMonth: 31, months: [1, 3, 5], name: 'Insurance', amount: 1000 },
+        '2026-01-01',
+        '2026-06-30',
+      );
+      expect(occurrences).toEqual([
+        { date: '2026-01-31', name: 'Insurance', amount: 1000 },
+        { date: '2026-03-31', name: 'Insurance', amount: 1000 },
+        { date: '2026-05-31', name: 'Insurance', amount: 1000 },
+      ]);
+    });
+  });
+
+  describe('computeDayFacts', () => {
+    it('computes correct day of week and nth week', () => {
+      // 2026-11-09 is a Monday, 9th of month -> ceil(9/7) = 2nd week
+      const facts = computeDayFacts('2026-11-09', 'Asia/Manila');
+      expect(facts.dayOfWeek).toBe('monday');
+      expect(facts.nthWeek).toBe(2);
+    });
+  });
+
+  describe('computeDailyDelta', () => {
+    it('computes spentAmount and receivedAmount correctly from net positions', () => {
+      // Net 1: 10000 + 5000 - 2000 = 13000
+      // Net 2: 8000 + 5000 - 2000 = 11000 -> delta = -2000 (spent 2000)
+      const prev = { cash: 10000, savings: 5000, credit: 2000 };
+      const curr = { cash: 8000, savings: 5000, credit: 2000 };
+      expect(computeDailyDelta(prev, curr)).toEqual({ spentAmount: 2000, receivedAmount: 0 });
+
+      // Net 3: 15000 + 5000 - 2000 = 18000 -> delta = +5000 (received 5000)
+      const curr2 = { cash: 15000, savings: 5000, credit: 2000 };
+      expect(computeDailyDelta(prev, curr2)).toEqual({ spentAmount: 0, receivedAmount: 5000 });
     });
   });
 });

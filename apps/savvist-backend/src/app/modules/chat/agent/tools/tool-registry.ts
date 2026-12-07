@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { ToolEnvelope, errorEnvelope } from './tool-envelope';

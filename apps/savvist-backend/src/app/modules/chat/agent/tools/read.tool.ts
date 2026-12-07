@@ -336,6 +336,8 @@ export class ReadTool implements ToolDataSource {
 
   async getProfile(userId: Types.ObjectId) {
     const user = await this.usersService.findById(userId);
+    const tz = user?.timeZone && isValidTimeZone(user.timeZone) ? user.timeZone : 'Asia/Manila';
+    const today = todayIn(tz, new Date());
 
     const result = plain({
       displayName: user.displayName,
@@ -343,8 +345,45 @@ export class ReadTool implements ToolDataSource {
       salaryDay1: user.salaryDay1,
       salaryDay2: user.salaryDay2,
       isUnemployed: user.isUnemployed,
+      netIncome: (user as any).netIncome ?? user.baseSalary ?? 0,
+      currency: (user as any).currency ?? 'PHP',
+      timeZone: tz,
+      today,
     });
     this.observability?.setToolCall('read-tool', { method: 'getProfile', userId: String(userId), result });
+    return result;
+  }
+
+  async listWishlistContexts(userId: Types.ObjectId) {
+    const contexts = await this.wishlistService.findAllContexts(userId);
+    const result = plain({ count: contexts.length, contexts });
+    this.observability?.setToolCall('read-tool', { method: 'listWishlistContexts', userId: String(userId), result });
+    return result;
+  }
+
+  async listReminders(userId: Types.ObjectId) {
+    const result = plain({ count: 0, reminders: [] });
+    this.observability?.setToolCall('read-tool', { method: 'listReminders', userId: String(userId), result });
+    return result;
+  }
+
+  async listMemories(userId: Types.ObjectId) {
+    const result = plain({ count: 0, memories: [] });
+    this.observability?.setToolCall('read-tool', { method: 'listMemories', userId: String(userId), result });
+    return result;
+  }
+
+  async getDailyMetrics(userId: Types.ObjectId, limit = 30) {
+    const metrics = await this.dailyMetricsService.getTrend(userId, limit);
+    const result = plain({ count: metrics.length, metrics });
+    this.observability?.setToolCall('read-tool', { method: 'getDailyMetrics', userId: String(userId), limit, result });
+    return result;
+  }
+
+  async getBalanceSeries(userId: Types.ObjectId, limit = 30) {
+    const trend = await this.dashboardService.getTrend(userId, limit);
+    const result = plain({ count: trend.length, trend });
+    this.observability?.setToolCall('read-tool', { method: 'getBalanceSeries', userId: String(userId), limit, result });
     return result;
   }
 

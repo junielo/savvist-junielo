@@ -33,11 +33,11 @@ export const WRITE_INTENTS = [
 ] as const;
 
 export const ANALYSIS_INTENTS = [
-  'check_affordability',
-  'check_spending_range',
-  'estimate_when_available',
-  'spending_review',
-  'what_if_analysis',
+  // 'check_affordability',
+  // 'check_spending_range',
+  // 'estimate_when_available',
+  // 'spending_review',
+  // 'what_if_analysis',
 ] as const;
 
 export const INTENT_NAMES = [

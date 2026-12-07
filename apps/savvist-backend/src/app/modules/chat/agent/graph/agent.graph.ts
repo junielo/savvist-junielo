@@ -21,7 +21,7 @@ import { clarifyNodeFactory } from './nodes/clarify.node';
 import { capabilityCheckNodeFactory } from './nodes/capability-check.node';
 import { blockedNodeFactory } from './nodes/blocked.node';
 import { readDataNodeFactory } from './nodes/read-data.node';
-import { analyzeNode } from './nodes/analyze.node';
+// import { analyzeNode } from './nodes/analyze.node';
 import { prepareActionNodeFactory } from './nodes/prepare-action.node';
 import { confirmFirstNodeFactory } from './nodes/confirm-first.node';
 import { resolveConfirmationNodeFactory } from './nodes/resolve-confirmation.node';
@@ -75,7 +75,7 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
         observability: deps.observability,
       }),
     )
-    .addNode('analyze', analyzeNode)
+    // .addNode('analyze', analyzeNode)
     .addNode('prepare-action', prepareActionNodeFactory({ observability: deps.observability, writeTool: deps.writeTool }))
     .addNode('confirm-first', confirmFirstNodeFactory({ observability: deps.observability }))
     .addNode('resolve-confirmation', resolveConfirmationNodeFactory({ observability: deps.observability, jevClient: deps.jevClient }))
@@ -120,7 +120,7 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
     .addConditionalEdges('capability-check', routeAfterCapability, {
       blocked: 'blocked',
       'read-data': 'read-data',
-      analyze: 'analyze',
+      // analyze: 'analyze',
       'prepare-action': 'prepare-action',
     })
     .addEdge('prepare-action', 'confirm-first')
@@ -136,7 +136,7 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
       respond: 'respond',
     })
     .addEdge('read-data', 'respond')
-    .addEdge('analyze', 'respond')
+    // .addEdge('analyze', 'respond')
     .addEdge('blocked', 'respond')
     .addEdge('clarify', 'respond')
     .addEdge('respond', END);

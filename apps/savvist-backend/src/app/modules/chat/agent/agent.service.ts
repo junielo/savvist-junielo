@@ -19,6 +19,7 @@ import { CapabilityCheckService } from './capabilities/capability-check.service'
 import { ObservabilityService } from './observability/observability.service';
 import { JevClient, type ConfirmationResolutionResult } from './intent/classifiers/jev.client';
 import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
+import { getWrappedServiceTools } from './tools/wrapped-services.tools';
 
 export interface AgentReply {
   reply: string;
@@ -48,6 +49,7 @@ export class AgentService {
     @Optional() private readonly agentModelService?: AgentModelService,
   ) {
     this.queryRewriter = queryRewriter;
+    const agentTools = getWrappedServiceTools({ readTool, writeTool, productSearchService });
     this.graph = buildGraph(
       {
         classifier,
@@ -61,6 +63,7 @@ export class AgentService {
         observability: this.observeService,
         jevClient: this.jevClient,
         agentModelService: this.agentModelService,
+        agentTools,
         loadContext: {
           userContext: this.userContextProvider,
           defaultTimeZone: config.get<string>('AGENT_DEFAULT_TIMEZONE', 'Asia/Manila'),

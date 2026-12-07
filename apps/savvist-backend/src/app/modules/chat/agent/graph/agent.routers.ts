@@ -76,7 +76,7 @@ export function routeAfterCapability(state: AgentStateType): string {
     return 'read-data';
   }
   if (group === 'analysis') {
-    return 'analyze';
+    return 'read-data';
   }
   if (group === 'write') {
     return 'prepare-action';

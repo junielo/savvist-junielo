@@ -47,7 +47,7 @@ export const INTENTS: Record<JevIntentName, IntentDef> = {
   read_balances: {
     group: 'read',
     description:
-      'Asks for account balances, accounts records, balance entries, total fund, actual cash, health, growth, trend, or whether account balances/entries have been input or recorded for today or a specific date. Only viewing or checking balance status. Not saving or recording a balance (manage_entry_record). Not today\'s or daily allowance (read_allowance).',
+      'Strictly simple, one-dimensional requests asking for current account balances, total fund, or actual cash today, e.g. "what are my balances", "how much cash do I have", "show BDO balance". Only viewing direct account balances. NOT complex multi-part questions, affordability checks ("can I buy X"), future budget projections, savings/expense forecasting, or financial planning scenarios (which belong to analysis or agent planning). Not saving or recording a balance (manage_entry_record). Not today\'s or daily allowance (read_allowance).',
   },
   read_allowance: {
     group: 'read',
@@ -121,24 +121,24 @@ export const INTENTS: Record<JevIntentName, IntentDef> = {
     group: 'write',
     description: 'Requests to save or forget agent memory/preferences.',
   },
-  check_affordability: {
-    group: 'analysis',
-    description: 'Asks if an item or amount can be afforded now or next month.',
-  },
-  check_spending_range: {
-    group: 'analysis',
-    description: 'Asks if spending a certain amount over a few days is safe, or what the safe range is.',
-  },
-  estimate_when_available: {
-    group: 'analysis',
-    description: 'Asks when an amount will be available or when a goal can be reached.',
-  },
-  spending_review: {
-    group: 'analysis',
-    description: 'Asks for a spending review or help reducing spending ("am I spending too much?").',
-  },
-  what_if_analysis: {
-    group: 'analysis',
-    description: 'Asks what-if questions, e.g. how a new expense changes the allowance.',
-  },
+  // check_affordability: {
+  //   group: 'analysis',
+  //   description: 'Asks if an item or amount can be afforded now or next month.',
+  // },
+  // check_spending_range: {
+  //   group: 'analysis',
+  //   description: 'Asks if spending a certain amount over a few days is safe, or what the safe range is.',
+  // },
+  // estimate_when_available: {
+  //   group: 'analysis',
+  //   description: 'Asks when an amount will be available or when a goal can be reached.',
+  // },
+  // spending_review: {
+  //   group: 'analysis',
+  //   description: 'Asks for a spending review or help reducing spending ("am I spending too much?").',
+  // },
+  // what_if_analysis: {
+  //   group: 'analysis',
+  //   description: 'Asks what-if questions, e.g. how a new expense changes the allowance.',
+  // },
 };

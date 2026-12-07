@@ -189,4 +189,19 @@ describe('respondNode', () => {
     const result = await respondNode(successState);
     expect(result.pending_action).toBeNull();
   });
+
+  it('should use agent message text when state.agentSteps > 0', async () => {
+    const state = {
+      ...baseState,
+      agentSteps: 2,
+      messages: [
+        new HumanMessage('Can I buy a GPU?'),
+        new AIMessage('Yes, you can afford a GPU of 45,000 PHP based on your savings and cashflow.'),
+      ],
+      intentResult: { intent: 'check_affordability', group: 'analysis' },
+    } as any;
+
+    const result = await respondNode(state);
+    expect((result.messages?.[0] as AIMessage).content).toContain('Yes, you can afford a GPU');
+  });
 });

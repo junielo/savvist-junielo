@@ -67,7 +67,11 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
     let text: string;
     let clarifying = false;
 
-    if (isUncertaintyQuery && options?.readTool && state.context?.userId) {
+    const agentSteps = state.agentSteps ?? 0;
+    const lastMsg = state.messages[state.messages.length - 1];
+    if (agentSteps > 0 && AIMessage.isInstance(lastMsg) && textOf(lastMsg).length > 0) {
+      text = prefix + textOf(lastMsg);
+    } else if (isUncertaintyQuery && options?.readTool && state.context?.userId) {
       const userId = new Types.ObjectId(state.context.userId);
       const today = state.context.today;
       const [balances, pendingPayables] = await Promise.all([

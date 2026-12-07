@@ -247,3 +247,99 @@ export function getOrdinalSuffix(n: number): string {
 export function formatOrdinal(n: number): string {
   return `${n}${getOrdinalSuffix(n)}`;
 }
+
+export function getPaydays(
+  from: string,
+  to: string,
+  salaryDay1?: number | null,
+  salaryDay2?: number | null,
+): { date: string; amount?: number }[] {
+  const paydays: { date: string; amount?: number }[] = [];
+  if (!salaryDay1 && !salaryDay2) return paydays;
+
+  const [fromY, fromM] = from.split('-').map(Number);
+  const [toY, toM] = to.split('-').map(Number);
+  if (!fromY || !fromM || !toY || !toM) return paydays;
+
+  let currY = fromY;
+  let currM = fromM;
+
+  while (currY < toY || (currY === toY && currM <= toM)) {
+    const maxDay = daysInMonth(currY, currM);
+    const daysToCheck = [salaryDay1, salaryDay2].filter((d): d is number => d != null && d > 0);
+
+    for (const d of daysToCheck) {
+      const day = Math.min(d, maxDay);
+      const iso = toIso(currY, currM, day);
+      if (iso && iso >= from && iso <= to) {
+        paydays.push({ date: iso });
+      }
+    }
+
+    currM++;
+    if (currM > 12) {
+      currM = 1;
+      currY++;
+    }
+  }
+
+  return paydays.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function expandExpenseOccurrences(
+  expense: { dayOfMonth: number; months?: number[]; amount?: number; name?: string },
+  from: string,
+  to: string,
+): { date: string; name?: string; amount?: number }[] {
+  const occurrences: { date: string; name?: string; amount?: number }[] = [];
+  const [fromY, fromM] = from.split('-').map(Number);
+  const [toY, toM] = to.split('-').map(Number);
+  if (!fromY || !fromM || !toY || !toM) return occurrences;
+
+  let currY = fromY;
+  let currM = fromM;
+
+  while (currY < toY || (currY === toY && currM <= toM)) {
+    if (!expense.months || expense.months.length === 0 || expense.months.includes(currM)) {
+      const maxDay = daysInMonth(currY, currM);
+      const day = Math.min(expense.dayOfMonth, maxDay);
+      const iso = toIso(currY, currM, day);
+      if (iso && iso >= from && iso <= to) {
+        occurrences.push({
+          date: iso,
+          ...(expense.name ? { name: expense.name } : {}),
+          ...(expense.amount !== undefined ? { amount: expense.amount } : {}),
+        });
+      }
+    }
+
+    currM++;
+    if (currM > 12) {
+      currM = 1;
+      currY++;
+    }
+  }
+
+  return occurrences.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function computeDayFacts(day: string, timeZone: string): { dayOfWeek: string; nthWeek: number } {
+  const [y, m, d] = day.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const daysOfWeek = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const dayOfWeek = daysOfWeek[dt.getUTCDay()];
+  const nthWeek = Math.ceil(d / 7);
+  return { dayOfWeek, nthWeek };
+}
+
+export function computeDailyDelta(
+  prevPosition: { cash: number; savings: number; credit: number },
+  currPosition: { cash: number; savings: number; credit: number },
+): { spentAmount: number; receivedAmount: number } {
+  const prevNet = prevPosition.cash + prevPosition.savings - prevPosition.credit;
+  const currNet = currPosition.cash + currPosition.savings - currPosition.credit;
+  const delta = currNet - prevNet;
+  const spentAmount = Math.max(0, -delta);
+  const receivedAmount = Math.max(0, delta);
+  return { spentAmount, receivedAmount };
+}
