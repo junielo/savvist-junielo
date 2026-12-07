@@ -54,27 +54,50 @@ export class ResearchTools {
 
   async fxRate(from: string, to: string): Promise<ToolEnvelope<{ from: string; to: string; rate: number }>> {
     try {
-      // Standard mock or live exchange rate
-      const rate = from.toUpperCase() === 'USD' && to.toUpperCase() === 'PHP' ? 56.5 : 1.0;
-      return wrapEnvelope({ from: from.toUpperCase(), to: to.toUpperCase(), rate });
+      const f = from.toUpperCase();
+      const t = to.toUpperCase();
+      if (f === t) {
+        return wrapEnvelope({ from: f, to: t, rate: 1.0 });
+      }
+      if (f === 'USD' && t === 'PHP') {
+        return wrapEnvelope({ from: f, to: t, rate: 56.5 });
+      }
+      if (f === 'PHP' && t === 'USD') {
+        return wrapEnvelope({ from: f, to: t, rate: 1 / 56.5 });
+      }
+      return errorEnvelope(`Unsupported currency pair: ${f} -> ${t}`);
     } catch (err: any) {
       return errorEnvelope(err?.message ?? String(err));
     }
   }
 
-  async checkBuildCompleteness(items: string[]): Promise<ToolEnvelope<{ complete: boolean; missingCategories: string[] }>> {
+  async checkBuildCompleteness(
+    items: (string | { name?: string; category?: string; description?: string; [key: string]: any })[],
+    goal?: string
+  ): Promise<ToolEnvelope<{ complete: boolean; missingCategories: string[] }>> {
     try {
-      const text = items.join(' ').toLowerCase();
+      const itemsText = items
+        .map((item) => {
+          if (typeof item === 'string') return item;
+          if (item && typeof item === 'object') {
+            const obj = item as Record<string, any>;
+            return [obj['name'], obj['category'], obj['description']].filter(Boolean).join(' ');
+          }
+          return String(item);
+        })
+        .join(' ');
+
+      const text = [goal ?? '', itemsText].join(' ').toLowerCase();
       const requiredCategories = ['CPU', 'GPU', 'RAM', 'Motherboard', 'PSU', 'Storage', 'Case'];
       const foundCategories = new Set<string>();
 
-      if (text.includes('rtx') || text.includes('gtx') || text.includes('rx ') || text.includes('gpu')) foundCategories.add('GPU');
-      if (text.includes('ryzen') || text.includes('core') || text.includes('cpu')) foundCategories.add('CPU');
-      if (text.includes('ram') || text.includes('ddr')) foundCategories.add('RAM');
-      if (text.includes('board') || text.includes('b650') || text.includes('z790')) foundCategories.add('Motherboard');
-      if (text.includes('psu') || text.includes('power') || text.includes('watt')) foundCategories.add('PSU');
-      if (text.includes('ssd') || text.includes('hdd') || text.includes('storage') || text.includes('nvme')) foundCategories.add('Storage');
-      if (text.includes('case') || text.includes('chassis')) foundCategories.add('Case');
+      if (text.includes('rtx') || text.includes('gtx') || text.includes('rx ') || text.includes('gpu') || text.includes('graphics') || text.includes('video card')) foundCategories.add('GPU');
+      if (text.includes('ryzen') || text.includes('core') || text.includes('cpu') || text.includes('processor')) foundCategories.add('CPU');
+      if (text.includes('ram') || text.includes('ddr') || text.includes('memory')) foundCategories.add('RAM');
+      if (text.includes('board') || text.includes('b650') || text.includes('z790') || text.includes('motherboard') || text.includes('mainboard')) foundCategories.add('Motherboard');
+      if (text.includes('psu') || text.includes('power') || text.includes('watt') || text.includes('supply')) foundCategories.add('PSU');
+      if (text.includes('ssd') || text.includes('hdd') || text.includes('storage') || text.includes('nvme') || text.includes('m.2')) foundCategories.add('Storage');
+      if (text.includes('case') || text.includes('chassis') || text.includes('tower')) foundCategories.add('Case');
 
       const missingCategories = requiredCategories.filter((cat) => !foundCategories.has(cat));
 

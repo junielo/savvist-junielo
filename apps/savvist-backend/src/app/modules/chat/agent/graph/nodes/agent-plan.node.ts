@@ -30,11 +30,8 @@ export function agentPlanNodeFactory(deps: AgentPlanDeps) {
       return {};
     }
 
-    const messages = [...state.messages];
-    const hasSystem = messages.some((m) => m instanceof SystemMessage);
-    if (!hasSystem) {
-      messages.unshift(new SystemMessage(buildAgentSystemPrompt()));
-    }
+    const filteredMessages = state.messages.filter((m) => !SystemMessage.isInstance(m));
+    const messages = [new SystemMessage(buildAgentSystemPrompt()), ...filteredMessages];
 
     try {
       const response = await modelWithTools.invoke(messages);

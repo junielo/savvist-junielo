@@ -426,4 +426,23 @@ describe('EntryRecordsService', () => {
       expect(result).toEqual({ _id: recordId, balance: 1234, day: '2026-10-25' });
     });
   });
+
+  describe('findByDateRange', () => {
+    it('should query entryRecordModel within date range and optional accountEntryId', async () => {
+      const mockQuery = {
+        sort: jest.fn().mockReturnThis(),
+        lean: jest.fn().mockResolvedValue([{ _id: recordId, day: '2026-10-23', balance: 1500 }]),
+      };
+      mockEntryRecordModel.find.mockReturnValue(mockQuery);
+
+      const result = await service.findByDateRange(userId, '2026-10-01', '2026-10-31', accountEntryId);
+
+      expect(mockEntryRecordModel.find).toHaveBeenCalledWith({
+        userId,
+        day: { $gte: '2026-10-01', $lte: '2026-10-31' },
+        accountEntryId,
+      });
+      expect(result).toHaveLength(1);
+    });
+  });
 });

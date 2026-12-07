@@ -68,8 +68,19 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
     let clarifying = false;
 
     const agentSteps = state.agentSteps ?? 0;
+    const agentStop = state.agentStop;
     const lastMsg = state.messages[state.messages.length - 1];
-    if (agentSteps > 0 && AIMessage.isInstance(lastMsg) && textOf(lastMsg).length > 0) {
+    if (agentStop) {
+      if (agentStop === 'max_steps') {
+        text = prefix + (textOf(lastMsg) || "I've reached the maximum number of steps while working on your request. Here is what I gathered so far.");
+      } else if (agentStop === 'repeat_tool') {
+        text = prefix + "I noticed I was repeating the same action, so I stopped to avoid getting stuck. Let me know how you'd like to proceed.";
+      } else if (agentStop === 'max_web_calls') {
+        text = prefix + "I've reached the maximum number of web searches for this request.";
+      } else {
+        text = prefix + "I had to stop processing your request due to an interruption.";
+      }
+    } else if (agentSteps > 0 && AIMessage.isInstance(lastMsg) && textOf(lastMsg).length > 0) {
       text = prefix + textOf(lastMsg);
     } else if (isUncertaintyQuery && options?.readTool && state.context?.userId) {
       const userId = new Types.ObjectId(state.context.userId);
@@ -156,6 +167,11 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
       readResult: null, // keep it out of later checkpoints
       writeResult: null,
       pending_action: null,
+      agentSteps: 0,
+      agentStop: null,
+      agentWebCalls: 0,
+      recentToolCallKeys: [],
+      pendingProposal: null,
       ...(clarifying ? {} : { awaiting_clarification: null }),
     };
   };

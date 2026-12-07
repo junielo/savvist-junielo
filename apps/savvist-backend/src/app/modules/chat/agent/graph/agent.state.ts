@@ -27,6 +27,15 @@ export const AgentState = Annotation.Root({
     default: () => 0,
   }),
   agentStop: lastWrite<string | null>(null),
+  agentWebCalls: Annotation<number>({
+    reducer: (_prev, next) => next ?? 0,
+    default: () => 0,
+  }),
+  recentToolCallKeys: Annotation<string[]>({
+    reducer: (_prev, next) => next ?? [],
+    default: () => [],
+  }),
+  pendingProposal: lastWrite<{ intent: string; slots: Record<string, unknown> } | null>(null),
   agentLane: Annotation<boolean>({
     reducer: (_prev, next) => next ?? false,
     default: () => false,

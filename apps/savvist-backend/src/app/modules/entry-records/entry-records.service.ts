@@ -59,6 +59,22 @@ export class EntryRecordsService {
       .lean();
   }
 
+  async findByDateRange(
+    userId: Types.ObjectId,
+    from: string,
+    to: string,
+    accountEntryId?: Types.ObjectId,
+  ): Promise<EntryRecord[]> {
+    const filter: Record<string, unknown> = {
+      userId,
+      day: { $gte: from, $lte: to },
+    };
+    if (accountEntryId) {
+      filter['accountEntryId'] = accountEntryId;
+    }
+    return this.entryRecordModel.find(filter).sort({ day: 1, createdAt: 1 }).lean();
+  }
+
   async updateBalance(
     userId: Types.ObjectId,
     dto: UpdateBalanceDto,

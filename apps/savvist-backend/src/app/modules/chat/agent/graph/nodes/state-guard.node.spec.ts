@@ -29,6 +29,11 @@ describe('stateGuardNode', () => {
       readResult: null,
       rewrittenQuery: null,
       clarification_turns: 0,
+      agentSteps: 0,
+      agentStop: null,
+      agentWebCalls: 0,
+      recentToolCallKeys: [],
+      pendingProposal: null,
     });
     expect(mockObservability.SetExecutedNode).toHaveBeenCalledWith('stateGuardNode');
   });
@@ -67,6 +72,11 @@ describe('stateGuardNode', () => {
       slots: null,
       readResult: null,
       rewrittenQuery: null,
+      agentSteps: 0,
+      agentStop: null,
+      agentWebCalls: 0,
+      recentToolCallKeys: [],
+      pendingProposal: null,
     });
   });
 });

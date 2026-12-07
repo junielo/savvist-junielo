@@ -13,6 +13,7 @@ export interface CashflowProjectionInput {
   expenses: ExpenseItem[];
   setAside?: number;
   whatIfInflows?: { date: string; amount: number; description: string }[];
+  livingPerDay?: number;
 }
 
 export interface ProjectionPoint {
@@ -40,6 +41,7 @@ export function cashflowProjection(input: CashflowProjectionInput): CashflowProj
     expenses,
     setAside = 0,
     whatIfInflows = [],
+    livingPerDay,
   } = input;
 
   const series: ProjectionPoint[] = [];
@@ -48,7 +50,7 @@ export function cashflowProjection(input: CashflowProjectionInput): CashflowProj
 
   const totalMonthlyExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
   const u = Math.max(0, netSalaryMonthly / 2 - totalMonthlyExpenses / 2 - setAside);
-  const dailyLivingSpend = u / 15;
+  const dailyLivingSpend = livingPerDay !== undefined ? livingPerDay : u / 15;
 
   const startDate = new Date(fromDate);
   const endDate = new Date(toDate);

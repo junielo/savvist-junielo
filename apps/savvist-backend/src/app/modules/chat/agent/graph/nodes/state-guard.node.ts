@@ -22,6 +22,11 @@ export function stateGuardNode(opts: StateGuardOptions = {}) {
           slots: null,
           readResult: null,
           rewrittenQuery: null,
+          agentSteps: 0,
+          agentStop: null,
+          agentWebCalls: 0,
+          recentToolCallKeys: [],
+          pendingProposal: null,
         };
       }
       // Normal case: the user is answering our question.
@@ -29,15 +34,22 @@ export function stateGuardNode(opts: StateGuardOptions = {}) {
       return {};
     }
 
+    const expiresAt = state.pending_action?.expiresAt;
+    const isExpired = expiresAt && new Date() > new Date(expiresAt);
+
     // New request: wipe last turn's leftovers so they can't leak in.
-    // pending_action is deliberately NOT touched: a paused confirmation
-    // resumes at its interrupt and never passes through this node.
     return {
       intentResult: null,
       slots: null,
       readResult: null,
       rewrittenQuery: null,
       clarification_turns: 0,
+      agentSteps: 0,
+      agentStop: null,
+      agentWebCalls: 0,
+      recentToolCallKeys: [],
+      pendingProposal: null,
+      ...(isExpired ? { pending_action: null } : {}),
     };
   };
 }

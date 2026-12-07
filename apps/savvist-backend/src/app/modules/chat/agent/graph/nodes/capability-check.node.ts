@@ -22,7 +22,7 @@ export const capabilityCheckNodeFactory = (deps: CapabilityCheckNodeDeps = {}) =
   return async function capabilityCheckNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
     deps.observability?.SetExecutedNode('capability-check');
 
-    const intentResult = state.intentResult;
+    const intentResult = state.intentResult ?? (state.pendingProposal ? { intent: state.pendingProposal.intent, group: 'write' } : null);
     if (!intentResult) {
       return {};
     }

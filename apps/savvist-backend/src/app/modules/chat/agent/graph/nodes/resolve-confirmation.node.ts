@@ -55,7 +55,6 @@ export function resolveConfirmationNodeFactory(deps: ResolveConfirmationDeps = {
           resolution: 'cancel',
         },
         messages: [
-          ...state.messages,
           new AIMessage('That confirmation request has expired. Let me know if you would like to start a new request.'),
         ],
       };

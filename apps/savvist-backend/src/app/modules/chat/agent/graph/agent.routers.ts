@@ -56,6 +56,9 @@ export function routeAfterAgentTools(state: AgentStateType): string {
   if (state.agentStop) {
     return 'respond';
   }
+  if (state.pendingProposal) {
+    return 'capability-check';
+  }
   return 'agent-plan';
 }
 

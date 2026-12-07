@@ -195,6 +195,26 @@ export function normalizeDate(input: string, today: string): NormalizeResult {
   if (s === 'tomorrow') return good(addDays(today, 1));
   if (s === 'yesterday') return good(addDays(today, -1));
 
+  if (s === 'end of this year' || s === 'end of the year') {
+    const year = Number(today.slice(0, 4));
+    return good(`${year}-12-31`);
+  }
+  if (s === 'end of month' || s === 'end of this month') {
+    const [y, m] = today.split('-').map(Number);
+    const lastDay = daysInMonth(y, m);
+    return good(toIso(y, m, lastDay)!);
+  }
+  if (s === 'next month') {
+    const [y, m] = today.split('-').map(Number);
+    let nextY = y;
+    let nextM = m + 1;
+    if (nextM > 12) {
+      nextM = 1;
+      nextY++;
+    }
+    return good(toIso(nextY, nextM, 1)!);
+  }
+
   let m = s.match(/^in (\d{1,4}) days?$/);
   if (m) return good(addDays(today, Number(m[1])));
 

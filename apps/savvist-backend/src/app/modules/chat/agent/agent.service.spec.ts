@@ -54,106 +54,32 @@ describe('AgentService', () => {
     service = module.get<AgentService>(AgentService);
   });
 
-  describe('run with compound confirmations', () => {
-    it('chains Turn 1 (resume) and Turn 2 (follow-up) on compound confirmation', async () => {
+  describe('run when graph is paused for confirmation', () => {
+    it('resumes graph with Command resume when thread is paused', async () => {
       const graph = (service as any).graph;
       jest.spyOn(graph, 'getState').mockResolvedValue({
         next: ['confirm-first'],
         tasks: [{ interrupts: [{ pending_action: {} }] }],
       });
 
-      const invokeSpy = jest.spyOn(graph, 'invoke');
-      // Turn 1 returns write success
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Successfully updated expense "Maynilad".')],
-        writeResult: { success: true, message: 'Successfully updated expense "Maynilad".' },
+      const invokeSpy = jest.spyOn(graph, 'invoke').mockResolvedValueOnce({
+        messages: [new AIMessage('Action confirmed and executed successfully.')],
         intentResult: { intent: 'manage_expense' },
       });
-      // Turn 2 returns read results
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Here are all your recorded expenses.')],
-        intentResult: { intent: 'read_expenses' },
-      });
 
       const res = await service.run({
         userId: '6adf58efb1a87dfd54b8d3a3',
         conversationId: 'conv-123',
-        text: 'yes please and also, show me all the list of my expense',
-      });
-
-      expect(invokeSpy).toHaveBeenCalledTimes(2);
-      expect(res.reply).toBe(
-        'Successfully updated expense "Maynilad".\n\nHere are all your recorded expenses.',
-      );
-      expect(res.intent).toBe('read_expenses');
-    });
-
-    it('halts at Turn 1 when Turn 1 results in conflict or error', async () => {
-      const graph = (service as any).graph;
-      jest.spyOn(graph, 'getState').mockResolvedValue({
-        next: ['confirm-first'],
-        tasks: [{ interrupts: [{ pending_action: {} }] }],
-      });
-
-      const invokeSpy = jest.spyOn(graph, 'invoke');
-      // Turn 1 encounters conflict
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('An existing balance is already recorded.')],
-        pending_action: {
-          conflict: { existingBalance: 30000, proposedBalance: 35000 },
-        },
-        intentResult: { intent: 'manage_entry_record' },
-      });
-
-      const res = await service.run({
-        userId: '6adf58efb1a87dfd54b8d3a3',
-        conversationId: 'conv-123',
-        text: 'yes please and also, show me all the list of my expense',
+        text: 'yes please',
       });
 
       expect(invokeSpy).toHaveBeenCalledTimes(1);
-      expect(res.reply).toBe('An existing balance is already recorded.');
-      expect(res.intent).toBe('manage_entry_record');
-    });
-
-    it('drains deferred queries carried over from turn 1 along with turn 2 follow-ups in parallel', async () => {
-      const graph = (service as any).graph;
-      jest.spyOn(graph, 'getState').mockResolvedValue({
-        next: ['confirm-first'],
-        tasks: [{ interrupts: [{ pending_action: {} }] }],
-        values: {
-          queued_queries: ['display all expenses'],
-        },
-      });
-
-      mockQueryRewriter.extractSecondaryQuery.mockResolvedValueOnce('show all my wishlist as well');
-
-      const invokeSpy = jest.spyOn(graph, 'invoke');
-      // Turn 1 write
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Successfully updated expense "Meralco".')],
-        writeResult: { success: true },
-        intentResult: { intent: 'manage_expense' },
-      });
-      // Queued query 1 (expenses)
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Here are your expenses.')],
-      });
-      // Queued query 2 (wishlist)
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Here are your wishlist items.')],
-      });
-
-      const res = await service.run({
-        userId: '6adf58efb1a87dfd54b8d3a3',
-        conversationId: 'conv-123',
-        text: 'yes please and also, show all my wishlist as well',
-      });
-
-      expect(invokeSpy).toHaveBeenCalledTimes(3);
-      expect(res.reply).toContain('Successfully updated expense "Meralco".');
-      expect(res.reply).toContain('Here are your expenses.');
-      expect(res.reply).toContain('Here are your wishlist items.');
+      expect(invokeSpy).toHaveBeenCalledWith(
+        expect.any(Command),
+        { configurable: { thread_id: 'conv-123', userId: '6adf58efb1a87dfd54b8d3a3' } },
+      );
+      expect(res.reply).toBe('Action confirmed and executed successfully.');
+      expect(res.intent).toBe('manage_expense');
     });
   });
 

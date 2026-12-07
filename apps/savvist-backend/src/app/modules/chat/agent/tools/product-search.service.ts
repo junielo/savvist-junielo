@@ -38,6 +38,7 @@ export interface ProductSearchResult {
 
 export interface FindProductsOptions {
   count?: number;
+  maxPrice?: number;
   region?: string;
 }
 
@@ -256,6 +257,10 @@ export class ProductSearchService {
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         warnings.push(`item extraction failed: ${msg}`);
+      }
+
+      if (opts.maxPrice !== undefined && opts.maxPrice > 0) {
+        items = items.filter((it) => it.price?.value == null || it.price.value <= opts.maxPrice!);
       }
 
       items = items.slice(0, count ?? this.maxItems);

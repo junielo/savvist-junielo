@@ -1,6 +1,6 @@
 import { AgentStateType } from '../agent.state';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
-import { AIMessage } from '@langchain/core/messages';
+import { AIMessage, ToolMessage } from '@langchain/core/messages';
 import { Logger } from '@nestjs/common';
 
 const logger = new Logger('AgentToolsNode');
@@ -8,8 +8,6 @@ const MAX_WEB_CALLS = 6;
 
 export function agentToolsNodeFactory(tools: any[]) {
   const toolNode = new ToolNode(tools);
-  let consecutiveWebCalls = 0;
-  let lastToolCallKey: string | null = null;
 
   return async function agentToolsNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
     const lastMessage = state.messages[state.messages.length - 1];
@@ -22,25 +20,76 @@ export function agentToolsNodeFactory(tools: any[]) {
       return {};
     }
 
-    // Check repeat detection
-    const currentKey = toolCalls.map((c) => `${c.name}:${JSON.stringify(c.args)}`).sort().join('|');
-    if (lastToolCallKey && lastToolCallKey === currentKey) {
-      logger.warn(`Repeated identical tool call detected: ${currentKey}. Stopping agent loop.`);
-      return { agentStop: 'repeat_tool' };
+    // Intercept propose_* calls
+    const proposalCall = toolCalls.find((c: any) => c.name.startsWith('propose_'));
+    if (proposalCall) {
+      logger.log(`Proposal tool call intercepted: ${proposalCall.name}`);
+      const intentName = proposalCall.name.replace('propose_', '');
+      const toolMessages = toolCalls.map(
+        (c: any) =>
+          new ToolMessage({
+            tool_call_id: c.id ?? `${c.name}_proposed`,
+            name: c.name,
+            content: JSON.stringify({ ok: true, status: 'staged', proposal: c.args }),
+          }),
+      );
+      return {
+        messages: toolMessages,
+        pendingProposal: { intent: intentName, slots: proposalCall.args },
+        intentResult: { intent: intentName, group: 'write', capabilityCheck: { blocked: false, invalid: false } },
+        slots: proposalCall.args,
+      };
     }
-    lastToolCallKey = currentKey;
 
-    // Check web call limits
+    function canonicalArgs(args: unknown): string {
+      return JSON.stringify(args, Object.keys((args ?? {}) as object).sort());
+    }
+
+    const currentKey = toolCalls.map((c) => `${c.name}:${canonicalArgs(c.args)}`).sort().join('|');
+    const recentKeys = state.recentToolCallKeys ?? [];
+
+    if (recentKeys.includes(currentKey)) {
+      logger.warn(`Repeated tool call detected: ${currentKey}. Stopping agent loop.`);
+      return {
+        agentStop: 'repeat_tool',
+        messages: toolCalls.map(
+          (c: any) =>
+            new ToolMessage({
+              tool_call_id: c.id ?? `${c.name}_aborted`,
+              name: c.name,
+              content: JSON.stringify({ ok: false, error: { code: 'repeat_tool', message: 'Repeated tool call aborted' } }),
+            }),
+        ),
+      };
+    }
+
+    const newRecentKeys = [...recentKeys.slice(-3), currentKey];
+
     const isWebTool = toolCalls.some((c) => c.name === 'web_search' || c.name === 'web_fetch');
-    if (isWebTool) {
-      consecutiveWebCalls += toolCalls.filter((c) => c.name === 'web_search' || c.name === 'web_fetch').length;
-      if (consecutiveWebCalls > MAX_WEB_CALLS) {
-        logger.warn(`Max web calls (${MAX_WEB_CALLS}) exceeded. Stopping agent loop.`);
-        return { agentStop: 'max_web_calls' };
-      }
+    const webCallsCount = toolCalls.filter((c) => c.name === 'web_search' || c.name === 'web_fetch').length;
+    const currentWebCalls = (state.agentWebCalls ?? 0) + webCallsCount;
+
+    if (isWebTool && currentWebCalls > MAX_WEB_CALLS) {
+      logger.warn(`Max web calls (${MAX_WEB_CALLS}) exceeded. Stopping agent loop.`);
+      return {
+        agentStop: 'max_web_calls',
+        agentWebCalls: currentWebCalls,
+        messages: toolCalls.map(
+          (c: any) =>
+            new ToolMessage({
+              tool_call_id: c.id ?? `${c.name}_aborted`,
+              name: c.name,
+              content: JSON.stringify({ ok: false, error: { code: 'max_web_calls', message: 'Max web calls exceeded' } }),
+            }),
+        ),
+      };
     }
 
-    // Execute via standard ToolNode
-    return toolNode.invoke(state);
+    const result = await toolNode.invoke(state);
+    return {
+      ...(result as any),
+      agentWebCalls: currentWebCalls,
+      recentToolCallKeys: newRecentKeys,
+    };
   };
 }

@@ -19,4 +19,32 @@ describe('ResearchTools', () => {
     expect(result.data.missingCategories).toContain('PSU');
     expect(result.data.missingCategories).toContain('Storage');
   });
+
+  it('checks build completeness with structured objects and goal context', async () => {
+    const result = await tools.checkBuildCompleteness(
+      [
+        { name: 'RTX 4060', category: 'GPU' },
+        { name: 'Ryzen 5 5600', category: 'CPU' },
+        { name: '16GB RAM', category: 'RAM' },
+        { name: 'B650 Motherboard', category: 'Motherboard' },
+        { name: '650W PSU', category: 'PSU' },
+        { name: '1TB NVMe SSD', category: 'Storage' },
+        { name: 'ATX Mid Tower Case', category: 'Case' },
+      ],
+      'Local AI Workspace PC'
+    );
+    expect(result.ok).toBe(true);
+    expect(result.data.complete).toBe(true);
+    expect(result.data.missingCategories).toEqual([]);
+  });
+
+  it('fetches valid URL content and rejects private IPs', async () => {
+    const validResult = await tools.webFetch('https://example.com/specs');
+    expect(validResult.ok).toBe(true);
+    expect(validResult.data.content).toBeDefined();
+
+    const invalidResult = await tools.webFetch('http://localhost:8080');
+    expect(invalidResult.ok).toBe(false);
+    expect(invalidResult.error?.toLowerCase()).toContain('policy violation');
+  });
 });
