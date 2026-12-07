@@ -86,9 +86,10 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
       agentPlanNodeFactory({
         agentModelService: deps.agentModelService ?? ({} as AgentModelService),
         tools,
+        observability: deps.observability,
       }),
     )
-    .addNode('agent-tools', agentToolsNodeFactory(tools))
+    .addNode('agent-tools', agentToolsNodeFactory(tools, deps.observability))
 
     .addEdge(START, 'load-context')
     .addEdge('load-context', 'state-guard')

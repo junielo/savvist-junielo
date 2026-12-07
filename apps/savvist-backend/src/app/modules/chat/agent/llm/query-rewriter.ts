@@ -36,6 +36,9 @@ export class QueryRewriter {
     const prompt = buildStandaloneQueryPrompt({ message, historyText });
 
     try {
+      if (typeof this.observability?.setThought === 'function') {
+        this.observability.setThought(`Rewriting message into standalone query: "${message}"`);
+      }
       const response = await model.invoke(prompt);
       const raw = typeof response.content === 'string' ? response.content : String(response.content);
       const cleaned = raw.replace(/^["'`]|["'`]$/g, '').trim();
@@ -108,6 +111,9 @@ export class QueryRewriter {
     const prompt = buildSplitQueriesPrompt(message);
 
     try {
+      if (typeof this.observability?.setThought === 'function') {
+        this.observability.setThought(`Decomposing compound prompt into sub-queries: "${message}"`);
+      }
       const response = await model.invoke(prompt);
       const raw = typeof response.content === 'string' ? response.content : String(response.content);
       const cleaned = raw.replace(/```json|```/g, '').trim();
