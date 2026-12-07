@@ -585,7 +585,7 @@ export class ReadTool implements ToolDataSource {
   }
 
   async getDailyDeltas(userId: Types.ObjectId, from: string, to: string) {
-    const [accounts, records] = await Promise.all([
+    const [, records] = await Promise.all([
       this.accountEntriesService.findAll(userId),
       this.entryRecordsService.findByDateRange(userId, from, to),
     ]);
@@ -602,7 +602,7 @@ export class ReadTool implements ToolDataSource {
     const sortedDays = Array.from(recordsByDay.keys()).sort();
     const accountState = new Map<string, { type: string; balance: number }>();
     const deltas: any[] = [];
-    let prevNetPosition: number | null = null;
+    let prevPosition: { cash: number; savings: number; credit: number } | null = null;
 
     for (const day of sortedDays) {
       const dayRecords = recordsByDay.get(day)!;
@@ -622,13 +622,11 @@ export class ReadTool implements ToolDataSource {
         else if (st.type === 'credit') credit += st.balance;
       }
 
+      const currPosition = { cash, savings, credit };
       const netPosition = cash + savings - credit;
 
-      if (prevNetPosition !== null) {
-        const delta = computeDailyDelta(
-          { cash: 0, savings: 0, credit: 0, netPosition: prevNetPosition },
-          { cash: 0, savings: 0, credit: 0, netPosition }
-        );
+      if (prevPosition !== null) {
+        const delta = computeDailyDelta(prevPosition, currPosition);
         deltas.push({
           day,
           netPosition,
@@ -643,7 +641,7 @@ export class ReadTool implements ToolDataSource {
           receivedAmount: 0,
         });
       }
-      prevNetPosition = netPosition;
+      prevPosition = currPosition;
     }
 
     const result = plain({

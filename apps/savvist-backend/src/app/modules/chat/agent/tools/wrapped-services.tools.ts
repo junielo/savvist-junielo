@@ -201,9 +201,9 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
             z.object({
               field: z.enum(['amount', 'name', 'status', 'priority', 'createdAt', 'purchasedAt', 'contextId']),
               op: z.enum(['eq', 'lt', 'lte', 'gt', 'gte', 'between', 'contains', 'in']),
-              value: z.union([z.string(), z.number()]).nullable().optional(),
-              valueTo: z.union([z.string(), z.number()]).nullable().optional(),
-              values: z.array(z.string()).nullable().optional(),
+              value: z.any().optional().describe('Optional filter value'),
+              valueTo: z.any().optional().describe('Optional upper filter value for between range'),
+              values: z.array(z.string()).optional().describe('Optional array of filter values'),
             })
           )
           .optional()
@@ -257,8 +257,8 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
           token: z.enum(['today', 'yesterday', 'last_7_days', 'this_week', 'last_week', 'this_month', 'last_month', 'this_year']),
         }).optional(),
         aggregate: z.object({
-          groupBy: z.enum(['month', 'year', 'priority', 'status']).nullable().optional(),
-          dateField: z.enum(['purchasedAt', 'createdAt']).nullable().optional(),
+          groupBy: z.enum(['month', 'year', 'priority', 'status']).optional(),
+          dateField: z.enum(['purchasedAt', 'createdAt']).optional(),
           metric: z.enum(['sum', 'count', 'avg', 'min', 'max']).optional(),
         }).optional(),
       }),
@@ -1349,7 +1349,7 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
         targetTitle: z.string().trim().min(1).describe('Target reminder title or message to update'),
         title: z.string().trim().optional().describe('Optional new title/message'),
         kind: z.enum(['collect_debt', 'expected_income', 'custom']).optional().describe('Optional reminder kind'),
-        amount: z.number().positive().optional().describe('Optional new amount'),
+        amount: z.number().min(0.01).optional().describe('Optional new amount'),
         counterparty: z.string().trim().optional().describe('Optional counterparty'),
         remindOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').optional().describe('Optional new remind date in YYYY-MM-DD format'),
         note: z.string().optional().describe('Optional note'),

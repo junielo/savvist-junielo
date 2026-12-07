@@ -1,11 +1,37 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { AgentStateType } from './agent.state';
 import { AIMessage } from '@langchain/core/messages';
+
+function textOfMessage(msg: any): string {
+  const c = msg?.content;
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) {
+    return c.map((part) => (typeof part === 'string' ? part : 'text' in part ? String(part.text) : '')).join(' ').trim();
+  }
+  return '';
+}
+
+function isComplexQuery(text: string): boolean {
+  const lower = text.toLowerCase().trim();
+  const isSimpleChat = ['hi', 'hello', 'hey', 'thanks', 'thank you', 'bye', 'goodbye', 'help', 'what can you do', 'who are you'].includes(lower);
+  const isSimpleRead = (lower.includes('balance') || lower.includes('allowance') || lower.includes('expense') || lower.includes('wishlist') || lower.includes('reminder')) && lower.split(/\s+/).length <= 6;
+
+  if (isSimpleChat || isSimpleRead) {
+    return false;
+  }
+  return true;
+}
 
 export function routeAfterGuard(state: AgentStateType): string {
   if (state.awaiting_clarification) {
     return 'extract-slots';
   }
   if (state.agentLane || state.shoppingDraft) {
+    return 'agent-plan';
+  }
+  const lastMsg = state.messages[state.messages.length - 1];
+  const text = lastMsg ? textOfMessage(lastMsg) : '';
+  if (isComplexQuery(text) && process.env['AGENT_LANE_ENABLED'] !== 'false') {
     return 'agent-plan';
   }
   return 'classify-intent';
@@ -19,6 +45,7 @@ export function routeAfterClassify(state: AgentStateType): string {
     intentName?.includes('basket') ||
     intentName?.includes('shopping') ||
     intentName?.includes('wishlist_batch') ||
+    intentName === 'out-of-scope' ||
     intent?.group === 'analysis';
 
   if (isAgentIntent && process.env['AGENT_LANE_ENABLED'] !== 'false') {

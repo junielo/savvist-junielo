@@ -49,9 +49,22 @@ describe('ObservabilityService', () => {
         llmToolCalls: [
           { name: 'getCurrentDate', value: { args: {}, result: { today: '2026-11-09' } } },
           { name: 'getUpcomingExpenses', value: { args: { limit: 5 }, result: { count: 1 } } }
-        ]
+        ],
+        thoughts: []
       }
     });
     expect(log.response).toBe('You have 1 upcoming expense.');
+  });
+
+  it('should store agent thoughts under nodes when setThought is called', () => {
+    service.setUserMessage('Plan vacation');
+    service.setExecutedNode('planner');
+    service.setThought('Analyzing vacation dates and budget requirements');
+    service.setResponse('Vacation plan looks good.');
+
+    const logs = JSON.parse(fs.readFileSync(logFilePath, 'utf-8'));
+    expect(logs[0].nodes['planner'].thoughts).toEqual([
+      'Analyzing vacation dates and budget requirements'
+    ]);
   });
 });

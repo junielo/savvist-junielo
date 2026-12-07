@@ -121,24 +121,24 @@ export const INTENTS: Record<JevIntentName, IntentDef> = {
     group: 'write',
     description: 'Requests to save or forget agent memory/preferences.',
   },
-  // check_affordability: {
-  //   group: 'analysis',
-  //   description: 'Asks if an item or amount can be afforded now or next month.',
-  // },
-  // check_spending_range: {
-  //   group: 'analysis',
-  //   description: 'Asks if spending a certain amount over a few days is safe, or what the safe range is.',
-  // },
-  // estimate_when_available: {
-  //   group: 'analysis',
-  //   description: 'Asks when an amount will be available or when a goal can be reached.',
-  // },
-  // spending_review: {
-  //   group: 'analysis',
-  //   description: 'Asks for a spending review or help reducing spending ("am I spending too much?").',
-  // },
-  // what_if_analysis: {
-  //   group: 'analysis',
-  //   description: 'Asks what-if questions, e.g. how a new expense changes the allowance.',
-  // },
+  check_affordability: {
+    group: 'analysis',
+    description: 'Asks if an item, purchase, or amount can be afforded now, this month, or by a target date, or whether the user has enough budget/savings for it (e.g. "can I afford a GPU for 45k", "can I buy X and still meet my Qatar budget").',
+  },
+  check_spending_range: {
+    group: 'analysis',
+    description: 'Asks if spending a certain amount over a few days is safe, or what the safe spending range is.',
+  },
+  estimate_when_available: {
+    group: 'analysis',
+    description: 'Asks when an amount will be available or when a financial goal can be reached.',
+  },
+  spending_review: {
+    group: 'analysis',
+    description: 'Asks for a spending review, breakdown, or help reducing spending ("am I spending too much?", "review my expenses").',
+  },
+  what_if_analysis: {
+    group: 'analysis',
+    description: 'Asks what-if questions or impact simulations, e.g. how a new expense or purchase changes the budget or allowance.',
+  },
 };
