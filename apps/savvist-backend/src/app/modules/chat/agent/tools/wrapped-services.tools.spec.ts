@@ -714,4 +714,34 @@ describe('WrappedServiceTools', () => {
       },
     });
   });
+
+  it('should invoke delete_expense tool successfully', async () => {
+    const mockReadTool = {} as ReadTool;
+    const mockWriteTool = {
+      deleteExpense: jest.fn().mockResolvedValue({ success: true, message: 'Deleted expense' }),
+    } as any;
+    const tools = getWrappedServiceTools({ readTool: mockReadTool, writeTool: mockWriteTool });
+    const deleteExpenseTool = tools.find((t) => t.name === 'delete_expense')!;
+    const res = await deleteExpenseTool.invoke(
+      { targetName: 'Rent' },
+      { configurable: { userId: '507f1f77bcf86cd799439011' } }
+    );
+    expect(mockWriteTool.deleteExpense).toHaveBeenCalled();
+    expect(res).toEqual({ success: true, message: 'Deleted expense' });
+  });
+
+  it('should invoke delete_wishlist tool successfully', async () => {
+    const mockReadTool = {} as ReadTool;
+    const mockWriteTool = {
+      deleteWishlist: jest.fn().mockResolvedValue({ success: true, message: 'Deleted wishlist item' }),
+    } as any;
+    const tools = getWrappedServiceTools({ readTool: mockReadTool, writeTool: mockWriteTool });
+    const deleteWishlistTool = tools.find((t) => t.name === 'delete_wishlist')!;
+    const res = await deleteWishlistTool.invoke(
+      { targetName: 'Sony Headphones' },
+      { configurable: { userId: '507f1f77bcf86cd799439011' } }
+    );
+    expect(mockWriteTool.deleteWishlist).toHaveBeenCalled();
+    expect(res).toEqual({ success: true, message: 'Deleted wishlist item' });
+  });
 });

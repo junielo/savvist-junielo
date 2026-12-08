@@ -1027,4 +1027,106 @@ export class WriteTool {
       return errorResult;
     }
   }
+
+  async deleteExpense(userId: Types.ObjectId, params: { id?: string; targetName?: string }): Promise<WriteResult> {
+    if (!params.targetName && !params.id) {
+      const error = 'No target expense specified to delete.';
+      this.observability?.setToolCall('write-tool', { method: 'deleteExpense', userId: String(userId), params, error });
+      return { error };
+    }
+
+    let targetExpense: Expense | null = null;
+    if (params.id && Types.ObjectId.isValid(params.id)) {
+      try {
+        targetExpense = await this.expensesService.findOne(userId, new Types.ObjectId(params.id));
+      } catch {
+        // Fall back
+      }
+    }
+
+    if (!targetExpense && params.targetName) {
+      targetExpense = await this.resolveExpense(userId, params.targetName);
+    }
+
+    if (!targetExpense) {
+      const error = `Expense "${params.targetName || params.id}" not found.`;
+      this.observability?.setToolCall('write-tool', { method: 'deleteExpense', userId: String(userId), params, error });
+      return { error };
+    }
+
+    const expenseId = (targetExpense as any)._id as Types.ObjectId;
+    try {
+      await this.expensesService.remove(userId, expenseId);
+      const formattedAmount = `₱${targetExpense.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const message = `Successfully deleted expense "${targetExpense.name}" (${formattedAmount}).`;
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: [targetExpense],
+        action: 'updated',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'deleteExpense', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to delete expense', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'deleteExpense', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
+  async deleteWishlist(userId: Types.ObjectId, params: { id?: string; targetName?: string }): Promise<WriteResult> {
+    if (!this.wishlistService) {
+      const error = 'Wishlist service is not available.';
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, error });
+      return { error };
+    }
+
+    if (!params.targetName && !params.id) {
+      const error = 'No target wishlist item specified to delete.';
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, error });
+      return { error };
+    }
+
+    let targetItem: WishlistItem | null = null;
+    if (params.id && Types.ObjectId.isValid(params.id)) {
+      try {
+        targetItem = await this.wishlistService.findOne(userId, new Types.ObjectId(params.id));
+      } catch {
+        // Fall back
+      }
+    }
+
+    if (!targetItem && params.targetName) {
+      targetItem = await this.resolveWishlistItem(userId, params.targetName);
+    }
+
+    if (!targetItem) {
+      const error = `Wishlist item "${params.targetName || params.id}" not found.`;
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, error });
+      return { error };
+    }
+
+    const itemId = (targetItem as any)._id as Types.ObjectId;
+    try {
+      await this.wishlistService.remove(userId, itemId);
+      const formattedAmount = `₱${targetItem.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const message = `Successfully deleted wishlist item "${targetItem.name}" (${formattedAmount}).`;
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: [targetItem],
+        action: 'updated',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to delete wishlist item', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
 }
