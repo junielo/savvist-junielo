@@ -186,5 +186,35 @@ describe('AgentService', () => {
       expect(invokeSpy).not.toHaveBeenCalledWith(expect.any(Command), expect.any(Object));
       expect(res.reply).toBe('Starting fresh...');
     });
+
+    it('does not duplicate reply content if split queries produce identical replies', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: [],
+        tasks: [],
+      });
+
+      mockQueryRewriter.splitCompoundQueries = jest
+        .fn()
+        .mockResolvedValue(['What are my pending bills?', 'Show me my pending bills']);
+
+      const invokeSpy = jest.spyOn(graph, 'invoke');
+      invokeSpy.mockResolvedValueOnce({
+        messages: [new AIMessage('Here are your pending bills: Meralco ₱4,000')],
+        intentResult: { intent: 'read_bills' },
+      });
+      invokeSpy.mockResolvedValueOnce({
+        messages: [new AIMessage('Here are your pending bills: Meralco ₱4,000')],
+        intentResult: { intent: 'read_bills' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'What are my pending bills and show me my pending bills',
+      });
+
+      expect(res.reply).toBe('Here are your pending bills: Meralco ₱4,000');
+    });
   });
 });

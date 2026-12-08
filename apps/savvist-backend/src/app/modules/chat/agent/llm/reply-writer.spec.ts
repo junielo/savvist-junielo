@@ -95,4 +95,28 @@ describe('ReplyWriter', () => {
     expect(reply).toContain('Royal Kludge RK61');
     expect(reply).toContain('Would you like me to save any of these items to your wishlist?');
   });
+
+  it('formats wishlist reply with item emojis', async () => {
+    const wishlistData = {
+      found: true,
+      items: [
+        { name: 'ASUS TUF Gaming K3', amount: 3100, status: 'pending', priority: 'normal' },
+      ],
+      pendingTotal: 3100,
+    };
+
+    const mockInvoke = jest.fn().mockResolvedValue({
+      content: 'Here are your pending wishlist items:\n\n1. ⌨️ **ASUS TUF Gaming K3** — ₱3,100.00 (Priority: normal)\n\n**Total Pending:** ₱3,100.00 across 1 item.',
+    });
+    mockGeminiService.getModel.mockReturnValue({ invoke: mockInvoke });
+
+    const reply = await replyWriter.writeReply(
+      'read_wishlist',
+      wishlistData,
+      'show me my wishlist',
+    );
+
+    expect(reply).toContain('⌨️');
+    expect(reply).toContain('ASUS TUF Gaming K3');
+  });
 });

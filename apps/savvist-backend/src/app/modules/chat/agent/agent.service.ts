@@ -143,7 +143,7 @@ export class AgentService {
             );
 
             const allReplies = [this.replyFrom(firstResult.messages), ...remainingReplies];
-            const combinedReply = allReplies.filter(Boolean).join('\n\n');
+            const combinedReply = [...new Set(allReplies.filter(Boolean))].join('\n\n');
             this.observeService.setResponse(combinedReply);
 
             return {
