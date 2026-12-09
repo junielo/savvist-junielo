@@ -2,6 +2,7 @@
 import { AgentStateType } from './agent.state';
 import { AIMessage } from '@langchain/core/messages';
 
+/*
 function textOfMessage(msg: any): string {
   const c = msg?.content;
   if (typeof c === 'string') return c;
@@ -63,6 +64,7 @@ export function routeAfterClassify(state: AgentStateType): string {
   }
   return 'extract-slots';
 }
+*/
 
 export function routeAfterAgentPlan(state: AgentStateType): string {
   if (state.agentStop) {
@@ -83,12 +85,10 @@ export function routeAfterAgentTools(state: AgentStateType): string {
   if (state.agentStop) {
     return 'respond';
   }
-  if (state.pendingProposal) {
-    return 'capability-check';
-  }
   return 'agent-plan';
 }
 
+/*
 export function routeAfterSlots(state: AgentStateType): string {
   if (state.slots?.incomplete) {
     return 'clarify';
@@ -137,3 +137,4 @@ export function routeAfterExec(state: AgentStateType): string {
   }
   return 'respond';
 }
+*/

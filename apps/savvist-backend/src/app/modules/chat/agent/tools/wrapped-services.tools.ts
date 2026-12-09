@@ -1339,6 +1339,62 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const deleteExpenseTool = tool(
+    async ({ id, targetName }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!deps.writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await deps.writeTool.deleteExpense(userId, { id, targetName });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'delete_expense',
+      description: 'Delete an existing recurring expense or bill by name or ID.',
+      schema: z.object({
+        id: z.string().optional().describe('Optional ID of the expense to delete'),
+        targetName: z.string().optional().describe('Name or search query of the expense to delete'),
+      }).refine((v) => Boolean(v.id) || Boolean(v.targetName), {
+        message: 'Provide either id or targetName',
+      }),
+    }
+  );
+
+  const deleteWishlistTool = tool(
+    async ({ id, targetName }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!deps.writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await deps.writeTool.deleteWishlist(userId, { id, targetName });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'delete_wishlist',
+      description: 'Delete an existing wishlist item by name or ID.',
+      schema: z.object({
+        id: z.string().optional().describe('Optional ID of the wishlist item to delete'),
+        targetName: z.string().optional().describe('Name or search query of the wishlist item to delete'),
+      }).refine((v) => Boolean(v.id) || Boolean(v.targetName), {
+        message: 'Provide either id or targetName',
+      }),
+    }
+  );
+
   const proposeReminderUpdateTool = tool(
     async (args) => proposalTools.proposeReminderUpdate(args as any),
     {
@@ -1592,59 +1648,7 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     proposeReminderDeleteTool,
     proposeMemoryTool,
     proposeForgetMemoryTool,
-    tool(
-      async ({ id, targetName }, config) => {
-        const userIdStr = (config?.configurable as any)?.userId;
-        if (!userIdStr) {
-          return { error: 'User ID not found in execution context' };
-        }
-        if (!deps.writeTool) {
-          return { error: 'Write tool service is not available' };
-        }
-        try {
-          const userId = new Types.ObjectId(userIdStr);
-          return await deps.writeTool.deleteExpense(userId, { id, targetName });
-        } catch (err: any) {
-          return { error: err?.message ?? String(err) };
-        }
-      },
-      {
-        name: 'delete_expense',
-        description: 'Delete an existing recurring expense or bill by name or ID.',
-        schema: z.object({
-          id: z.string().optional().describe('Optional ID of the expense to delete'),
-          targetName: z.string().optional().describe('Name or search query of the expense to delete'),
-        }).refine((v) => Boolean(v.id) || Boolean(v.targetName), {
-          message: 'Provide either id or targetName',
-        }),
-      }
-    ),
-    tool(
-      async ({ id, targetName }, config) => {
-        const userIdStr = (config?.configurable as any)?.userId;
-        if (!userIdStr) {
-          return { error: 'User ID not found in execution context' };
-        }
-        if (!deps.writeTool) {
-          return { error: 'Write tool service is not available' };
-        }
-        try {
-          const userId = new Types.ObjectId(userIdStr);
-          return await deps.writeTool.deleteWishlist(userId, { id, targetName });
-        } catch (err: any) {
-          return { error: err?.message ?? String(err) };
-        }
-      },
-      {
-        name: 'delete_wishlist',
-        description: 'Delete an existing wishlist item by name or ID.',
-        schema: z.object({
-          id: z.string().optional().describe('Optional ID of the wishlist item to delete'),
-          targetName: z.string().optional().describe('Name or search query of the wishlist item to delete'),
-        }).refine((v) => Boolean(v.id) || Boolean(v.targetName), {
-          message: 'Provide either id or targetName',
-        }),
-      }
-    ),
+    deleteExpenseTool,
+    deleteWishlistTool,
   ];
 }

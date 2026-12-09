@@ -1,69 +1,27 @@
-import { routeAfterClassify, routeAfterGuard } from './agent.routers';
-import { HumanMessage } from '@langchain/core/messages';
+import { routeAfterAgentPlan, routeAfterAgentTools } from './agent.routers';
+import { AIMessage } from '@langchain/core/messages';
 
 describe('agent.routers', () => {
-  describe('routeAfterGuard', () => {
-    it('routes simple queries to classify-intent', () => {
+  describe('routeAfterAgentPlan', () => {
+    it('routes to agent-tools when tool calls are present', () => {
       const state = {
-        messages: [new HumanMessage('what is my balance')],
+        messages: [new AIMessage({ content: '', tool_calls: [{ name: 'get_balances', args: {}, id: '1' }] })],
       } as any;
-      expect(routeAfterGuard(state)).toBe('classify-intent');
+      expect(routeAfterAgentPlan(state)).toBe('agent-tools');
     });
 
-    it('routes complex queries directly to agent-plan', () => {
+    it('routes to respond when no tool calls are present', () => {
       const state = {
-        messages: [new HumanMessage('Can I buy a new GPU for 45,000 PHP right now and still afford my Qatar budget by the end of this year?')],
+        messages: [new AIMessage('Hello')],
       } as any;
-      expect(routeAfterGuard(state)).toBe('agent-plan');
+      expect(routeAfterAgentPlan(state)).toBe('respond');
     });
   });
-  describe('routeAfterClassify', () => {
-    it('routes to rewrite-query when isFollowUp is true for read/write/analysis intents', () => {
-      const state = {
-        intentResult: {
-          intent: 'read_expenses',
-          group: 'read',
-          isFollowUp: true,
-        },
-      } as any;
 
-      expect(routeAfterClassify(state)).toBe('rewrite-query');
-    });
-
-    it('routes directly to extract-slots when isFollowUp is false', () => {
-      const state = {
-        intentResult: {
-          intent: 'read_expenses',
-          group: 'read',
-          isFollowUp: false,
-        },
-      } as any;
-
-      expect(routeAfterClassify(state)).toBe('extract-slots');
-    });
-
-    it('routes out-of-scope intents to agent-plan', () => {
-      const state = {
-        intentResult: {
-          intent: 'out-of-scope',
-          group: 'non-domain',
-          isFollowUp: false,
-        },
-      } as any;
-
-      expect(routeAfterClassify(state)).toBe('agent-plan');
-    });
-
-    it('routes non-domain intents other than out-of-scope (like thanks) directly to respond', () => {
-      const state = {
-        intentResult: {
-          intent: 'thanks',
-          group: 'non-domain',
-          isFollowUp: true,
-        },
-      } as any;
-
-      expect(routeAfterClassify(state)).toBe('respond');
+  describe('routeAfterAgentTools', () => {
+    it('routes back to agent-plan', () => {
+      const state = {} as any;
+      expect(routeAfterAgentTools(state)).toBe('agent-plan');
     });
   });
 });

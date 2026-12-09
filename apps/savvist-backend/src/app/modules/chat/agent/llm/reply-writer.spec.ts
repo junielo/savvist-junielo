@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ReplyWriter } from './reply-writer';
+import { buildAgentSystemPrompt } from './prompts/agent.prompt';
 
 describe('ReplyWriter', () => {
   let replyWriter: ReplyWriter;
@@ -118,5 +119,13 @@ describe('ReplyWriter', () => {
 
     expect(reply).toContain('⌨️');
     expect(reply).toContain('ASUS TUF Gaming K3');
+  });
+});
+
+describe('Agent Prompt', () => {
+  it('includes confirmation and deletion guardrails for write/delete operations', () => {
+    const prompt = buildAgentSystemPrompt();
+    expect(prompt).toContain('modification, update, create, or delete operation');
+    expect(prompt).toContain('Do you want me to proceed?');
   });
 });

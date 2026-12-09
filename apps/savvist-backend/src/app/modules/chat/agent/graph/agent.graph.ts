@@ -3,14 +3,8 @@ import { StateGraph, START, END } from '@langchain/langgraph';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { AgentState } from './agent.state';
 import {
-  routeAfterGuard,
-  routeAfterClassify,
   routeAfterAgentPlan,
   routeAfterAgentTools,
-  routeAfterSlots,
-  routeAfterCapability,
-  routeAfterResolve,
-  routeAfterExec,
 } from './agent.routers';
 import { LoadContextDeps, loadContextNode } from './nodes/load-context.node';
 import { stateGuardNode, StateGuardOptions } from './nodes/state-guard.node';
@@ -61,6 +55,7 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
   const graph = new StateGraph(AgentState)
     .addNode('load-context', loadContextNode(deps.loadContext))
     .addNode('state-guard', stateGuardNode(deps.stateGuard))
+    /*
     .addNode('classify-intent', classifyIntentNode(deps))
     .addNode('rewrite-query', rewriteQueryNodeFactory({ queryRewriter: deps.queryRewriter, observability: deps.observability }))
     .addNode('extract-slots', extractSlotsNodeFactory({ slotExtractor: deps.slotExtractor, observability: deps.observability }))
@@ -80,6 +75,7 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
     .addNode('confirm-first', confirmFirstNodeFactory({ observability: deps.observability }))
     .addNode('resolve-confirmation', resolveConfirmationNodeFactory({ observability: deps.observability, jevClient: deps.jevClient }))
     .addNode('execute-write', executeWriteNodeFactory({ writeTool: deps.writeTool, observability: deps.observability }))
+    */
     .addNode('respond', respondNodeFactory({ replyWriter: deps.replyWriter, observability: deps.observability, readTool: deps.readTool }))
     .addNode(
       'agent-plan',
@@ -93,18 +89,7 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
 
     .addEdge(START, 'load-context')
     .addEdge('load-context', 'state-guard')
-    .addConditionalEdges('state-guard', routeAfterGuard, {
-      'extract-slots': 'extract-slots',
-      'classify-intent': 'classify-intent',
-      'agent-plan': 'agent-plan',
-    })
-    .addConditionalEdges('classify-intent', routeAfterClassify, {
-      respond: 'respond',
-      clarify: 'clarify',
-      'rewrite-query': 'rewrite-query',
-      'extract-slots': 'extract-slots',
-      'agent-plan': 'agent-plan',
-    })
+    .addEdge('state-guard', 'agent-plan')
     .addConditionalEdges('agent-plan', routeAfterAgentPlan, {
       'agent-tools': 'agent-tools',
       respond: 'respond',
@@ -113,33 +98,6 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
       'agent-plan': 'agent-plan',
       respond: 'respond',
     })
-    .addEdge('rewrite-query', 'extract-slots')
-    .addConditionalEdges('extract-slots', routeAfterSlots, {
-      clarify: 'clarify',
-      'capability-check': 'capability-check',
-    })
-    .addConditionalEdges('capability-check', routeAfterCapability, {
-      blocked: 'blocked',
-      'read-data': 'read-data',
-      // analyze: 'analyze',
-      'prepare-action': 'prepare-action',
-    })
-    .addEdge('prepare-action', 'confirm-first')
-    .addEdge('confirm-first', 'resolve-confirmation')
-    .addConditionalEdges('resolve-confirmation', routeAfterResolve, {
-      'execute-write': 'execute-write',
-      respond: 'respond',
-      'extract-slots': 'extract-slots',
-      'classify-intent': 'classify-intent',
-    })
-    .addConditionalEdges('execute-write', routeAfterExec, {
-      'prepare-action': 'prepare-action',
-      respond: 'respond',
-    })
-    .addEdge('read-data', 'respond')
-    // .addEdge('analyze', 'respond')
-    .addEdge('blocked', 'respond')
-    .addEdge('clarify', 'respond')
     .addEdge('respond', END);
 
   return checkpointer ? graph.compile({ checkpointer }) : graph.compile();
