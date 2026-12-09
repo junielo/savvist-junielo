@@ -744,4 +744,22 @@ describe('WrappedServiceTools', () => {
     expect(mockWriteTool.deleteWishlist).toHaveBeenCalled();
     expect(res).toEqual({ success: true, message: 'Deleted wishlist item' });
   });
+
+  it('should invoke update_account_balance tool successfully', async () => {
+    const mockReadTool = {} as ReadTool;
+    const mockWriteTool = {
+      updateBalance: jest.fn().mockResolvedValue({ success: true, message: 'Updated balances' }),
+    } as any;
+    const tools = getWrappedServiceTools({ readTool: mockReadTool, writeTool: mockWriteTool });
+    const updateBalanceTool = tools.find((t) => t.name === 'update_account_balance')!;
+    const res = await updateBalanceTool.invoke(
+      { accountName: 'BDO', amount: 45000 },
+      { configurable: { userId: '507f1f77bcf86cd799439011' } }
+    );
+    expect(mockWriteTool.updateBalance).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({ accountName: 'BDO', amount: 45000 })
+    );
+    expect(res).toEqual({ success: true, message: 'Updated balances' });
+  });
 });

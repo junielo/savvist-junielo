@@ -1395,6 +1395,54 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const updateAccountBalanceTool = tool(
+    async ({ accountName, amount, entries, date, confirmedReplace }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!deps.writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await deps.writeTool.updateBalance(userId, {
+          accountName,
+          amount,
+          entries,
+          date,
+          confirmedReplace,
+        });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'update_account_balance',
+      description:
+        'Record or update daily balance entries for one or more financial accounts (e.g., BDO, GCredit) for a specific date (defaults to today). Supports single account update (accountName and amount) or batch updates (entries array).',
+      schema: z.object({
+        accountName: z.string().optional().describe('Name of the account to update (e.g., "BDO")'),
+        amount: z.number().optional().describe('New balance amount for the account'),
+        entries: z
+          .array(
+            z.object({
+              accountName: z.string().min(1),
+              amount: z.number(),
+            })
+          )
+          .optional()
+          .describe('Optional array of multiple account balance entries to update in batch'),
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe('Optional target date in YYYY-MM-DD format (defaults to today)'),
+        confirmedReplace: z.boolean().optional().describe('Set to true if confirming overwrite of existing balance entry conflict'),
+      }),
+    }
+  );
+
   const proposeReminderUpdateTool = tool(
     async (args) => proposalTools.proposeReminderUpdate(args as any),
     {
@@ -1650,5 +1698,6 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     proposeForgetMemoryTool,
     deleteExpenseTool,
     deleteWishlistTool,
+    updateAccountBalanceTool,
   ];
 }
