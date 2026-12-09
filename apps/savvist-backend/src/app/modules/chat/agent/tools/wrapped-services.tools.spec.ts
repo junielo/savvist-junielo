@@ -762,4 +762,22 @@ describe('WrappedServiceTools', () => {
     );
     expect(res).toEqual({ success: true, message: 'Updated balances' });
   });
+
+  it('should invoke mark_expenses_paid tool successfully', async () => {
+    const mockReadTool = {} as ReadTool;
+    const mockWriteTool = {
+      markExpensesPaid: jest.fn().mockResolvedValue({ success: true, message: 'Marked expense paid' }),
+    } as any;
+    const tools = getWrappedServiceTools({ readTool: mockReadTool, writeTool: mockWriteTool });
+    const markExpensesPaidTool = tools.find((t) => t.name === 'mark_expenses_paid')!;
+    const res = await markExpensesPaidTool.invoke(
+      { items: [{ targetName: 'Meralco', date: '2026-12-08' }] },
+      { configurable: { userId: '507f1f77bcf86cd799439011' } }
+    );
+    expect(mockWriteTool.markExpensesPaid).toHaveBeenCalledWith(
+      expect.any(Object),
+      { items: [{ targetName: 'Meralco', date: '2026-12-08' }] }
+    );
+    expect(res).toEqual({ success: true, message: 'Marked expense paid' });
+  });
 });

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { AgentStateType } from '../agent.state';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { AIMessage, ToolMessage } from '@langchain/core/messages';

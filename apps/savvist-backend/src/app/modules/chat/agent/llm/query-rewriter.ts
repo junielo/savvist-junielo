@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import { GeminiService } from './gemini.service';
 import { ObservabilityService } from '../observability/observability.service';
 import { buildStandaloneQueryPrompt } from './prompts/standalone-query.prompt';
-import { buildSecondaryQueryPrompt } from './prompts/secondary-query.prompt';
 import { buildSplitQueriesPrompt } from './prompts/split-queries.prompt';
 import type { HistoryMessage } from './slot-extractor';
 
@@ -60,37 +59,6 @@ export class QueryRewriter {
         rewritten: message,
       });
       return message;
-    }
-  }
-
-  /**
-   * Extracts the secondary question or command from a compound confirmation message.
-   */
-  async extractSecondaryQuery(message: string): Promise<string> {
-    const model = this.gemini.getModel();
-    const prompt = buildSecondaryQueryPrompt(message);
-
-    try {
-      const response = await model.invoke(prompt);
-      const raw = typeof response.content === 'string' ? response.content : String(response.content);
-      const cleaned = raw.replace(/^["'`]|["'`]$/g, '').trim();
-
-      this.observability?.setLLMCall('secondary-query-extractor', {
-        message,
-        extracted: cleaned,
-      });
-
-      return cleaned;
-    } catch (err) {
-      this.logger.error('Failed to extract secondary query with Gemini, using fallback', err);
-      // Fallback: strip leading affirmation or denial
-      const fallback = message
-        .replace(
-          /^(?:yes|yep|yeah|sure|confirm|proceed|ok|okay|no|nope|cancel|stop)(?:\s+please)?\s*[,;.-]?\s*(?:(?:and\s+also|and|also|but|instead|then)\s*[,;.-]?\s*)?/i,
-          '',
-        )
-        .trim();
-      return fallback;
     }
   }
 

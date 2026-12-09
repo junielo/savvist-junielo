@@ -1367,6 +1367,37 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const markExpensesPaidTool = tool(
+    async ({ items }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!deps.writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await deps.writeTool.markExpensesPaid(userId, { items });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'mark_expenses_paid',
+      description:
+        'Mark one or more recurring bills or expenses as paid for a given date (defaults to today). Supports batch marking with item targetName and optional payment date (YYYY-MM-DD).',
+      schema: z.object({
+        items: z.array(
+          z.object({
+            targetName: z.string().trim().min(1).describe('Name of the expense or bill to mark as paid (e.g., "Meralco", "Condo Rent")'),
+            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Optional payment date in YYYY-MM-DD format (defaults to today)'),
+          })
+        ).min(1).describe('Array of expenses to mark as paid'),
+      }),
+    }
+  );
+
   const deleteWishlistTool = tool(
     async ({ id, targetName }, config) => {
       const userIdStr = (config?.configurable as any)?.userId;
@@ -1697,6 +1728,7 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     proposeMemoryTool,
     proposeForgetMemoryTool,
     deleteExpenseTool,
+    markExpensesPaidTool,
     deleteWishlistTool,
     updateAccountBalanceTool,
   ];

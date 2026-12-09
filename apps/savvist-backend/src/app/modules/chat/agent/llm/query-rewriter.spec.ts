@@ -59,33 +59,6 @@ describe('QueryRewriter', () => {
     );
   });
 
-  describe('extractSecondaryQuery', () => {
-    it('extracts the secondary query using Gemini model', async () => {
-      const mockInvoke = jest.fn().mockResolvedValue({
-        content: 'show me all the list of my expense',
-      });
-      mockGeminiService.getModel.mockReturnValue({ invoke: mockInvoke });
-
-      const result = await rewriter.extractSecondaryQuery(
-        'yes please and also, show me all the list of my expense',
-      );
-
-      expect(result).toBe('show me all the list of my expense');
-    });
-
-    it('falls back to string stripping if Gemini model fails', async () => {
-      mockGeminiService.getModel.mockReturnValue({
-        invoke: jest.fn().mockRejectedValue(new Error('Gemini offline')),
-      });
-
-      const result = await rewriter.extractSecondaryQuery(
-        'yes please and also, show me all the list of my expense',
-      );
-
-      expect(result).toBe('show me all the list of my expense');
-    });
-  });
-
   describe('splitCompoundQueries', () => {
     it('returns array directly if no conjunctions are present', async () => {
       const result = await rewriter.splitCompoundQueries('how much is my rent?');
