@@ -5,7 +5,7 @@ import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { Command } from '@langchain/langgraph';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { buildGraph } from './graph/agent.graph';
-import type { IntentClassifierPort } from './graph/nodes/classify-intent.node';
+import type { IntentClassifierPort } from './intent/intent-classifier.port';
 import { INTENT_CLASSIFIER } from './intent/intent-classifier.token';
 import { CHECKPOINTER } from './persistence/mongo-checkpointer.provider';
 import { QueryRewriter } from './llm/query-rewriter';

@@ -8,18 +8,7 @@ import {
 } from './agent.routers';
 import { LoadContextDeps, loadContextNode } from './nodes/load-context.node';
 import { stateGuardNode, StateGuardOptions } from './nodes/state-guard.node';
-import { /*classifyIntentNode,*/ type ClassifyIntentDeps } from './nodes/classify-intent.node';
-// import { rewriteQueryNodeFactory } from './nodes/rewrite-query.node';
-// import { extractSlotsNodeFactory } from './nodes/extract-slots.node';
-// import { clarifyNodeFactory } from './nodes/clarify.node';
-// import { capabilityCheckNodeFactory } from './nodes/capability-check.node';
-// import { blockedNodeFactory } from './nodes/blocked.node';
-// import { readDataNodeFactory } from './nodes/read-data.node';
-// import { analyzeNode } from './nodes/analyze.node';
-// import { prepareActionNodeFactory } from './nodes/prepare-action.node';
-// import { confirmFirstNodeFactory } from './nodes/confirm-first.node';
-// import { resolveConfirmationNodeFactory } from './nodes/resolve-confirmation.node';
-// import { executeWriteNodeFactory } from './nodes/execute-write.node';
+import { type ClassifyIntentDeps } from '../intent/intent-classifier.port';
 import { respondNodeFactory } from './nodes/respond.node';
 import { agentPlanNodeFactory } from './nodes/agent-plan.node';
 import { agentToolsNodeFactory } from './nodes/agent-tools.node';
@@ -55,27 +44,6 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
   const graph = new StateGraph(AgentState)
     .addNode('load-context', loadContextNode(deps.loadContext))
     .addNode('state-guard', stateGuardNode(deps.stateGuard))
-    /*
-    .addNode('classify-intent', classifyIntentNode(deps))
-    .addNode('rewrite-query', rewriteQueryNodeFactory({ queryRewriter: deps.queryRewriter, observability: deps.observability }))
-    .addNode('extract-slots', extractSlotsNodeFactory({ slotExtractor: deps.slotExtractor, observability: deps.observability }))
-    .addNode('clarify', clarifyNodeFactory({ observability: deps.observability }))
-    .addNode('capability-check', capabilityCheckNodeFactory({ capabilityService: deps.capabilityService, observability: deps.observability }))
-    .addNode('blocked', blockedNodeFactory({ observability: deps.observability }))
-    .addNode(
-      'read-data',
-      readDataNodeFactory({
-        readTool: deps.readTool,
-        productSearchService: deps.productSearchService,
-        observability: deps.observability,
-      }),
-    )
-    // .addNode('analyze', analyzeNode)
-    .addNode('prepare-action', prepareActionNodeFactory({ observability: deps.observability, writeTool: deps.writeTool }))
-    .addNode('confirm-first', confirmFirstNodeFactory({ observability: deps.observability }))
-    .addNode('resolve-confirmation', resolveConfirmationNodeFactory({ observability: deps.observability, jevClient: deps.jevClient }))
-    .addNode('execute-write', executeWriteNodeFactory({ writeTool: deps.writeTool, observability: deps.observability }))
-    */
     .addNode('respond', respondNodeFactory({ replyWriter: deps.replyWriter, observability: deps.observability, readTool: deps.readTool }))
     .addNode(
       'agent-plan',
