@@ -10,13 +10,10 @@ import { ProposalTools } from './proposal.tools';
 import { Types } from 'mongoose';
 import { normalizeDate, getPaydays } from './date-utils';
 import { calculateDaysUntilNextPayday } from '../../../daily-metrics/calculations/todays-allowance';
-import { safeToSpend } from '../analysis/safe-to-spend';
 import { cashflowProjection } from '../analysis/cashflow-projection';
-import { goalPlan } from '../analysis/goal-plan';
-import { basketAffordability } from '../analysis/basket-affordability';
+import { evaluateBasketAffordability } from '../analysis/evaluate-basket-affordability';
 import { estimateBurnRate } from '../analysis/burn-rate';
 import { spendingPattern } from '../analysis/spending-pattern';
-import { priceSanity } from '../analysis/price-sanity';
 import { expenseCalendar } from '../analysis/expense-calendar';
 
 export interface WrappedServiceToolsDeps {
@@ -729,25 +726,33 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     return { cash, income, expensesTotal, setAside, daysUntilNextPayday, todayStr };
   }
 
-  const safeToSpendTool = tool(
+  const evaluateBasketAffordabilityTool = tool(
     async (args, config) => {
       const userIdStr = (config?.configurable as any)?.userId;
       if (!userIdStr) return { ok: false, error: { code: 'missing_user_data', message: 'User ID not found' } };
       try {
         const userId = new Types.ObjectId(userIdStr);
-        const { cash, income, expensesTotal, setAside, daysUntilNextPayday, todayStr } = await loadSafeToSpendInputs(userId);
-        if (cash === undefined || income === undefined || income === 0) {
-          return { ok: false, error: { code: 'missing_user_data', message: 'User cash balances or income profile not configured' } };
+        const [balances, profile, dailyMetricsRes] = await Promise.all([
+          readTool.getBalances(userId).catch(() => null),
+          readTool.getProfile(userId).catch(() => null),
+          readTool.getDailyMetrics(userId, 84).catch(() => null),
+        ]);
+        const currentCash = args.currentCash ?? (balances as any)?.summary?.actualCash;
+        if (currentCash === undefined) {
+          return { ok: false, error: { code: 'missing_user_data', message: 'User cash balance not found' } };
         }
+        const today = profile?.today ?? new Date().toISOString().split('T')[0];
+        const metricsList = (dailyMetricsRes as any)?.metrics ?? [];
+        const historicalMetrics = metricsList.map((m: any) => ({
+          day: m.day,
+          actualCash: m.actualCash,
+        }));
 
-        const result = safeToSpend({
-          ...args,
-          cash,
-          netSalaryOrMonthlyIncome: income,
-          expensesTotal,
-          setAside,
-          daysUntilNextPayday,
-          todayStr,
+        const result = evaluateBasketAffordability({
+          items: args.items ?? [],
+          currentCash,
+          today,
+          historicalMetrics,
         });
         return { ok: true, data: result };
       } catch (err: any) {
@@ -755,19 +760,23 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
       }
     },
     {
-      name: 'safe_to_spend',
+      name: 'evaluate_basket_affordability',
       description:
-        'Calculate the user\'s safe-to-spend limit (S), spending verdicts (safe, tight, not_safe), or earliest payday an item can be afforded (when_available mode). Evaluates everyday purchase affordability.',
+        'Evaluate the financial affordability of a shopping basket or list of multiple items using historical daily metrics (actualCash) and day-of-week seasonality. Projects post-purchase daily cashflow, detects cash crunches/overdrafts, and returns verdicts (safe, tight, not_safe), lowest projected balance, shortfall, earliest safe recovery date, partial affordable basket suggestions, and confidence scores.',
       schema: z.object({
-        amount: z
+        items: z
+          .array(
+            z.object({
+              name: z.string().describe('Name or description of the item in the basket'),
+              amount: z.number().min(0, 'Item amount must be non-negative').describe('Cost or price of the item'),
+            })
+          )
+          .describe('List of items in the basket to evaluate'),
+        currentCash: z
           .number()
-          .min(0, 'Amount must be non-negative')
+          .min(0)
           .optional()
-          .describe('Proposed purchase amount or cost to evaluate against the safe-to-spend limit (S)'),
-        mode: z
-          .enum(['now', 'when_available'])
-          .optional()
-          .describe('Evaluation mode: \'now\' for immediate purchase check, \'when_available\' for determining how many paydays ahead an item can be afforded'),
+          .describe('Optional override for current available cash; defaults to user actual cash balance'),
       }).passthrough(),
     }
   );
@@ -778,21 +787,26 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
       if (!userIdStr) return { ok: false, error: { code: 'missing_user_data', message: 'User ID not found' } };
       try {
         const userId = new Types.ObjectId(userIdStr);
-        const { cash, income, expensesTotal, setAside, daysUntilNextPayday, todayStr } = await loadSafeToSpendInputs(userId);
+        const { cash, income, setAside, daysUntilNextPayday } = await loadSafeToSpendInputs(userId);
         if (cash === undefined || income === undefined || income === 0) {
           return { ok: false, error: { code: 'missing_user_data', message: 'User cash balances or income profile not configured' } };
         }
 
-        const result = safeToSpend({
-          daysDuration: days,
-          cash,
-          netSalaryOrMonthlyIncome: income,
-          expensesTotal,
-          setAside,
-          daysUntilNextPayday,
-          todayStr,
-        });
-        return { ok: true, data: result };
+        const S = Math.max(0, Math.min(income / 2, cash) - setAside);
+        const allowanceBefore = daysUntilNextPayday > 0 ? S / daysUntilNextPayday : 0;
+        const maxDays = Math.min(days, daysUntilNextPayday);
+        const rangeMax = Math.round(allowanceBefore * maxDays * 100) / 100;
+
+        return {
+          ok: true,
+          data: {
+            verdict: 'safe',
+            S: Math.round(S * 100) / 100,
+            allowanceBefore: Math.round(allowanceBefore * 100) / 100,
+            safeRange: { min: 0, max: rangeMax },
+            daysUntilNextPayday,
+          },
+        };
       } catch (err: any) {
         return { ok: false, error: { code: 'invalid_args', message: err?.message ?? String(err) } };
       }
@@ -818,10 +832,11 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
       if (!userIdStr) return { error: 'User ID not found' };
       try {
         const userId = new Types.ObjectId(userIdStr);
-        const [balances, profile, expenses] = await Promise.all([
+        const [balances, profile, expenses, dailyMetricsRes] = await Promise.all([
           readTool.getBalances(userId),
           readTool.getProfile(userId),
           readTool.getExpenses(userId),
+          readTool.getDailyMetrics(userId, 84), // Up to 12 weeks (84 days) of history
         ]);
         const opening = (balances as any).summary?.actualCash ?? 10000;
         const income = profile?.baseSalary ?? 30000;
@@ -841,6 +856,11 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
           : undefined;
 
         const livingPerDay = typeof args.livingPerDay === 'number' ? args.livingPerDay : undefined;
+        const metricsList = (dailyMetricsRes as any)?.metrics ?? [];
+        const historicalMetrics = metricsList.map((m: any) => ({
+          day: m.day,
+          actualCash: m.actualCash,
+        }));
 
         const result = cashflowProjection({
           fromDate: args.from,
@@ -856,6 +876,7 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
           setAside,
           whatIfInflows,
           livingPerDay,
+          historicalMetrics,
         });
         return { ok: true, data: result };
       } catch (err: any) {
@@ -877,116 +898,6 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
         ).optional().describe('Optional what-if extra cash inflows during the projection period'),
         livingPerDay: z.number().optional().describe('Optional custom daily living spend override'),
         includeSavingsSetAside: z.boolean().optional().describe('Whether to include savings set-aside in the projection calculation'),
-      }).passthrough(),
-    }
-  );
-
-  const goalPlanTool = tool(
-    async (args, config) => {
-      const userIdStr = (config?.configurable as any)?.userId;
-      if (!userIdStr) return { ok: false, error: { code: 'missing_user_data', message: 'User ID not found' } };
-      try {
-        const userId = new Types.ObjectId(userIdStr);
-        const [balances, profile, metrics] = await Promise.all([
-          readTool.getBalances(userId).catch(() => null),
-          readTool.getProfile(userId).catch(() => null),
-          readTool.getDailyMetrics(userId, 30).catch(() => null),
-        ]);
-        const currentFunds = args.currentFunds ?? (balances as any)?.summary?.actualCash;
-        const monthlyIncome = profile?.baseSalary;
-        if (currentFunds === undefined || monthlyIncome === undefined) {
-          return { ok: false, error: { code: 'missing_user_data', message: 'User current funds or monthly income not found' } };
-        }
-        const monthlyMetricsList = (metrics as any)?.metrics ?? [];
-        const monthlyBurnRate = monthlyMetricsList.length > 0
-          ? (monthlyMetricsList.reduce((acc: number, m: any) => acc + (m.spentAmount ?? 0), 0) / monthlyMetricsList.length) * 30
-          : monthlyIncome / 2;
-
-        const today = profile?.today ?? new Date().toISOString().split('T')[0];
-        const result = goalPlan({
-          currentFunds,
-          targetAmount: args.amount,
-          targetDate: args.deadline,
-          monthlyIncome,
-          monthlyBurnRate,
-          today,
-        });
-        return { ok: true, data: result };
-      } catch (err: any) {
-        return { ok: false, error: { code: 'invalid_args', message: err?.message ?? String(err) } };
-      }
-    },
-    {
-      name: 'goal_plan',
-      description:
-        'Create a savings or purchase goal plan, evaluating achievability, projected surplus or shortfall, required monthly savings, and months remaining by target deadline. Automatically incorporates user current available funds, monthly base salary, and average burn rate. (Use allowSavings: true only when the user explicitly asks to use savings, following rule D4).',
-      schema: z.object({
-        amount: z
-          .number()
-          .min(0, 'Target amount must be non-negative')
-          .describe('Target amount or cost for the savings or purchase goal'),
-        deadline: z
-          .string()
-          .describe('Target deadline date for achieving the goal in YYYY-MM-DD format'),
-        allowSavings: z
-          .boolean()
-          .optional()
-          .describe('Whether to allow/include savings in the evaluation (D4 savings rule: true only when user explicitly asks to use savings)'),
-        currentFunds: z
-          .number()
-          .min(0, 'Current funds must be non-negative')
-          .optional()
-          .describe('Optional override for current available funds; defaults to user actual cash balance'),
-      }).passthrough(),
-    }
-  );
-
-  const basketAffordabilityTool = tool(
-    async (args, config) => {
-      const userIdStr = (config?.configurable as any)?.userId;
-      if (!userIdStr) return { ok: false, error: { code: 'missing_user_data', message: 'User ID not found' } };
-      try {
-        const userId = new Types.ObjectId(userIdStr);
-        const balances = await readTool.getBalances(userId).catch(() => null);
-        const totalFunds = args.totalFunds ?? (balances as any)?.summary?.actualCash;
-        if (totalFunds === undefined) {
-          return { ok: false, error: { code: 'missing_user_data', message: 'User funds not found' } };
-        }
-        const safeToSpend = args.safeToSpend ?? totalFunds * 0.5;
-        const result = basketAffordability({
-          items: args.items ?? [],
-          safeToSpend,
-          totalFunds,
-        });
-        return { ok: true, data: result };
-      } catch (err: any) {
-        return { ok: false, error: { code: 'invalid_args', message: err?.message ?? String(err) } };
-      }
-    },
-    {
-      name: 'basket_affordability',
-      description:
-        'Evaluate the financial affordability of a shopping basket or list of multiple items against the user\'s actual cash funds and safe-to-spend limit. Computes total basket cost, affordability verdict, remaining funds after purchase, and any financial shortfall. Useful when checking if a collection of items or cart can be afforded all at once.',
-      schema: z.object({
-        items: z
-          .array(
-            z.object({
-              name: z.string().describe('Name or description of the item in the basket (e.g., "GPU", "RAM", "Mechanical Keyboard")'),
-              amount: z.number().min(0, 'Item amount must be non-negative').describe('Cost or price of the item'),
-              priority: z.string().optional().describe('Optional priority or urgency level of the item (e.g., "ASAP", "high", "low")'),
-            })
-          )
-          .describe('Array of items in the shopping basket to evaluate for affordability'),
-        safeToSpend: z
-          .number()
-          .min(0, 'Safe to spend must be non-negative')
-          .optional()
-          .describe('Optional custom safe-to-spend budget limit (defaults to 50% of total funds if omitted)'),
-        totalFunds: z
-          .number()
-          .min(0, 'Total funds must be non-negative')
-          .optional()
-          .describe('Optional total available funds or actual cash (defaults to user account balances fetched automatically if omitted)'),
       }).passthrough(),
     }
   );
@@ -1042,40 +953,6 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
           )
           .min(1, 'At least one scenario must be provided for comparison')
           .describe('Array of financial scenarios to compare side by side'),
-      }).passthrough(),
-    }
-  );
-
-  const priceSanityTool = tool(
-    async (args) => {
-      try {
-        const result = priceSanity({
-          itemName: args.item ?? 'Item',
-          price: args.price,
-          category: args.category,
-        });
-        return { ok: true, data: result };
-      } catch (err: any) {
-        return { ok: false, error: { code: 'invalid_args', message: err?.message ?? String(err) } };
-      }
-    },
-    {
-      name: 'price_sanity',
-      description:
-        'Evaluate price sanity and outlier status for an item based on its name, price, and category. Returns status ("normal", "high", "low") and an advisory message to help detect unusually expensive or cheap outlier pricing.',
-      schema: z.object({
-        item: z
-          .string()
-          .optional()
-          .describe('Optional name or description of the item being checked (e.g., "Mechanical Keyboard", "GPU", "Monitor")'),
-        price: z
-          .number()
-          .min(0, 'Price must be non-negative')
-          .describe('The price amount to evaluate for sanity and outlier status'),
-        category: z
-          .string()
-          .optional()
-          .describe('Optional product category or type (e.g., "keyboard", "gpu", "monitor") used to apply specific category pricing thresholds'),
       }).passthrough(),
     }
   );
@@ -1704,13 +1581,10 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     expenseCalendarTool,
     estimateBurnRateTool,
     spendingPatternTool,
-    safeToSpendTool,
     getSafeSpendingRangeTool,
     cashflowProjectionTool,
-    goalPlanTool,
-    basketAffordabilityTool,
+    evaluateBasketAffordabilityTool,
     compareScenariosTool,
-    priceSanityTool,
     webSearchTool,
     webFetchTool,
     fxRateTool,

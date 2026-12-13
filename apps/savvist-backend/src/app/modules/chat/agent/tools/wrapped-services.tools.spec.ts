@@ -24,7 +24,7 @@ describe('WrappedServiceTools', () => {
     expect(tools.some(t => t.name === 'propose_wishlist_delete')).toBe(true);
     expect(tools.some(t => t.name === 'price_lookup')).toBe(true);
     expect(tools.some(t => t.name === 'resolve_date_phrase')).toBe(true);
-    expect(tools.some(t => t.name === 'goal_plan')).toBe(true);
+    expect(tools.some(t => t.name === 'evaluate_basket_affordability')).toBe(true);
     expect(tools.some(t => t.name === 'propose_reminder')).toBe(true);
   });
 
@@ -350,6 +350,7 @@ describe('WrappedServiceTools', () => {
       getBalances: jest.fn().mockResolvedValue({ summary: { actualCash: 20000 } }),
       getProfile: jest.fn().mockResolvedValue({ baseSalary: 40000, salaryDay1: 15, salaryDay2: 30, savingsSetAside: 3000 }),
       getExpenses: jest.fn().mockResolvedValue({ matched: [] }),
+      getDailyMetrics: jest.fn().mockResolvedValue({ metrics: [] }),
     } as unknown as ReadTool;
 
     const tools = getWrappedServiceTools({ readTool: mockReadTool });
@@ -376,52 +377,32 @@ describe('WrappedServiceTools', () => {
     expect(day5.note).toContain('Freelance');
   });
 
-  it('should invoke safe_to_spend tool successfully and evaluate affordability verdict', async () => {
-    const mockReadTool = {
-      getBalances: jest.fn().mockResolvedValue({ summary: { actualCash: 15000, totalExpenses: 4000 } }),
-      getProfile: jest.fn().mockResolvedValue({ baseSalary: 30000, salaryDay1: 15, salaryDay2: 30, setAside: 1000 }),
-    } as unknown as ReadTool;
-
-    const tools = getWrappedServiceTools({ readTool: mockReadTool });
-    const safeToSpendTool = tools.find((t) => t.name === 'safe_to_spend')!;
-
-    const res = await safeToSpendTool.invoke(
-      { amount: 2000, mode: 'now' },
-      { configurable: { userId: '507f1f77bcf86cd799439011' } }
-    );
-
-    expect(mockReadTool.getBalances).toHaveBeenCalledWith(expect.any(Object));
-    expect(mockReadTool.getProfile).toHaveBeenCalledWith(expect.any(Object));
-    expect((res as any).ok).toBe(true);
-    expect((res as any).data.verdict).toBeDefined();
-    expect((res as any).data.S).toBe(14000); // min(30000/2, 15000) - 1000 = 14000
-  });
-
-  it('should invoke basket_affordability tool successfully and evaluate basket cost and affordability', async () => {
+  it('should invoke evaluate_basket_affordability tool successfully and evaluate basket cost and cashflow verdict', async () => {
     const mockReadTool = {
       getBalances: jest.fn().mockResolvedValue({ summary: { actualCash: 80000 } }),
+      getProfile: jest.fn().mockResolvedValue({ today: '2026-11-15' }),
+      getDailyMetrics: jest.fn().mockResolvedValue({ metrics: [{ day: '2026-11-01', actualCash: 80000 }] }),
     } as unknown as ReadTool;
 
     const tools = getWrappedServiceTools({ readTool: mockReadTool });
-    const basketAffordabilityTool = tools.find((t) => t.name === 'basket_affordability')!;
+    const evaluateBasketAffordabilityTool = tools.find((t) => t.name === 'evaluate_basket_affordability')!;
 
-    const res = await basketAffordabilityTool.invoke(
+    const res = await evaluateBasketAffordabilityTool.invoke(
       {
         items: [
-          { name: 'GPU', amount: 35000, priority: 'ASAP' },
-          { name: 'RAM', amount: 5000, priority: 'high' },
+          { name: 'GPU', amount: 35000 },
+          { name: 'RAM', amount: 5000 },
         ],
-        safeToSpend: 50000,
       },
       { configurable: { userId: '507f1f77bcf86cd799439011' } }
     );
 
     expect(mockReadTool.getBalances).toHaveBeenCalledWith(expect.any(Object));
+    expect(mockReadTool.getDailyMetrics).toHaveBeenCalledWith(expect.any(Object), 84);
     expect((res as any).ok).toBe(true);
     expect((res as any).data.totalCost).toBe(40000);
-    expect((res as any).data.affordable).toBe(true);
-    expect((res as any).data.remainingAfterPurchase).toBe(40000);
-    expect((res as any).data.shortfall).toBe(0);
+    expect((res as any).data.verdict).toBeDefined();
+    expect((res as any).data.series).toBeDefined();
   });
 
   it('should invoke compare_scenarios tool successfully and compare scenarios side by side with recommendation', async () => {
@@ -441,22 +422,6 @@ describe('WrappedServiceTools', () => {
     expect((res as any).data.scenarios[0].label).toBe('Buy all now');
     expect((res as any).data.scenarios[0].verdict).toBeDefined();
     expect((res as any).data.recommendation).toBeDefined();
-  });
-
-  it('should invoke price_sanity tool successfully and evaluate price sanity', async () => {
-    const mockReadTool = {} as ReadTool;
-    const tools = getWrappedServiceTools({ readTool: mockReadTool });
-    const priceSanityTool = tools.find((t) => t.name === 'price_sanity')!;
-
-    const res = await priceSanityTool.invoke({
-      item: 'Mechanical Keyboard',
-      price: 15000,
-      category: 'keyboard',
-    });
-
-    expect((res as any).ok).toBe(true);
-    expect((res as any).data.status).toBe('high');
-    expect((res as any).data.message).toBeDefined();
   });
 
   it('should invoke fx_rate tool successfully and return exchange rate', async () => {

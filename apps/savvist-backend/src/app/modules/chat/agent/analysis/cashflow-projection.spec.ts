@@ -38,4 +38,52 @@ describe('cashflowProjection', () => {
     expect(day3?.inflow).toBe(5000);
     expect(day3?.note).toContain('Bonus');
   });
+
+  it('incorporates historicalMetrics for day-of-week seasonal forecasting', () => {
+    // Construct historical metrics showing consistent spending and inflows over past weeks
+    const historicalMetrics = [
+      { day: '2026-11-01', actualCash: 20000 },
+      { day: '2026-11-02', actualCash: 19000 }, // spent 1000 (Mon)
+      { day: '2026-11-03', actualCash: 24000 }, // received 5000 (Tue)
+      { day: '2026-11-08', actualCash: 23000 }, // spent 1000 (Mon)
+      { day: '2026-11-09', actualCash: 28000 }, // received 5000 (Tue)
+    ];
+
+    const result = cashflowProjection({
+      fromDate: '2026-12-07', // Monday
+      toDate: '2026-12-09',   // Wednesday
+      openingBalance: 30000,
+      netSalaryMonthly: 0,
+      salaryDays: [],
+      expenses: [],
+      historicalMetrics,
+    });
+
+    expect(result.series.length).toBe(3);
+    expect(result.assumptions).toContain('Projections based on 12-week day-of-week seasonal deltas with recency weighting');
+  });
+
+  it('amortizes multi-day historical gaps (1 < diffDays <= 7)', () => {
+    // Nov 2 (Mon) actualCash: 20000
+    // Nov 5 (Thu) actualCash: 17000 -> 3-day gap, total delta = +3000 spent (diffDays = 3)
+    // Daily delta should be 3000 / 3 = 1000 distributed across Tue (Nov 3), Wed (Nov 4), Thu (Nov 5).
+    const historicalMetrics = [
+      { day: '2026-11-02', actualCash: 20000 },
+      { day: '2026-11-05', actualCash: 17000 },
+    ];
+
+    const result = cashflowProjection({
+      fromDate: '2026-12-08', // Tuesday
+      toDate: '2026-12-08',
+      openingBalance: 10000,
+      netSalaryMonthly: 0,
+      salaryDays: [],
+      expenses: [],
+      historicalMetrics,
+      livingPerDay: undefined,
+    });
+
+    expect(result.series.length).toBe(1);
+    expect(result.series[0].outflow).toBe(1000);
+  });
 });
