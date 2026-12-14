@@ -216,5 +216,30 @@ describe('AgentService', () => {
 
       expect(res.reply).toBe('Here are your pending bills: Meralco ₱4,000');
     });
+
+    it('deduplicates response text passed to observability setResponse when graph output contains repeated sentences', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: [],
+        tasks: [],
+      });
+
+      const observeService = (service as any).observeService;
+      const setResponseSpy = jest.spyOn(observeService, 'setResponse');
+
+      const invokeSpy = jest.spyOn(graph, 'invoke').mockResolvedValueOnce({
+        messages: [new AIMessage('You have 1 upcoming expense. You have 1 upcoming expense.')],
+        intentResult: { intent: 'read_expenses' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'Do I have any expenses?',
+      });
+
+      expect(res.reply).toBe('You have 1 upcoming expense.');
+      expect(setResponseSpy).toHaveBeenCalledWith('You have 1 upcoming expense.');
+    });
   });
 });

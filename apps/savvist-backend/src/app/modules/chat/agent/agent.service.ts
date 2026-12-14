@@ -17,7 +17,7 @@ import { WriteTool } from './tools/write.tool';
 import { ReplyWriter } from './llm/reply-writer';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { ObservabilityService } from './observability/observability.service';
-import { JevClient, type ConfirmationResolutionResult } from './intent/classifiers/jev.client';
+import { JevClient } from './intent/classifiers/jev.client';
 import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
 import { getWrappedServiceTools } from './tools/wrapped-services.tools';
 
@@ -124,9 +124,10 @@ export class AgentService {
 
             if (isPausedNow) {
               const reply = this.replyFrom(firstResult.messages);
-              this.observeService.setResponse(reply);
+              const cleanedReply = this.cleanResponse(reply);
+              this.observeService.setResponse(cleanedReply);
               return {
-                reply,
+                reply: cleanedReply,
                 intent: firstResult.intentResult?.intent ?? null,
               };
             }
@@ -143,11 +144,13 @@ export class AgentService {
             );
 
             const allReplies = [this.replyFrom(firstResult.messages), ...remainingReplies];
-            const combinedReply = [...new Set(allReplies.filter(Boolean))].join('\n\n');
-            this.observeService.setResponse(combinedReply);
+            const cleanedReplies = allReplies.filter(Boolean).map((r) => this.cleanResponse(r));
+            const combinedReply = [...new Set(cleanedReplies)].join('\n\n');
+            const finalCombinedReply = this.cleanResponse(combinedReply);
+            this.observeService.setResponse(finalCombinedReply);
 
             return {
-              reply: combinedReply,
+              reply: finalCombinedReply,
               intent: firstResult.intentResult?.intent ?? null,
             };
           }
@@ -158,9 +161,10 @@ export class AgentService {
 
       const result = await this.graph.invoke(input as any, config);
       const reply = this.replyFrom(result.messages);
-      this.observeService.setResponse(reply);
+      const cleanedReply = this.cleanResponse(reply);
+      this.observeService.setResponse(cleanedReply);
       return {
-        reply,
+        reply: cleanedReply,
         intent: result.intentResult?.intent ?? null,
       };
     });
@@ -170,10 +174,35 @@ export class AgentService {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
       if (AIMessage.isInstance(m) && typeof m.content === 'string' && m.content) {
-        return m.content;
+        return this.cleanResponse(m.content);
       }
     }
     throw new Error('Graph produced no assistant reply');
+  }
+
+  private cleanResponse(text: string): string {
+    if (!text) return '';
+    const paragraphs = text.split(/\n\s*\n/);
+    const cleanedParagraphs = paragraphs.map(p => {
+      const trimmed = p.trim();
+      const sentences = trimmed.split(/(?<=[.!?])\s+/);
+      const uniqueSentences: string[] = [];
+      for (const s of sentences) {
+        if (uniqueSentences.length === 0 || uniqueSentences[uniqueSentences.length - 1] !== s) {
+          uniqueSentences.push(s);
+        }
+      }
+      let cleaned = uniqueSentences.join(' ');
+      const half = Math.floor(cleaned.length / 2);
+      const firstHalf = cleaned.slice(0, half).trim();
+      const secondHalf = cleaned.slice(half).trim();
+      if (firstHalf && firstHalf === secondHalf) {
+        cleaned = firstHalf;
+      }
+      return cleaned;
+    }).filter(Boolean);
+
+    return cleanedParagraphs.join('\n\n');
   }
 
   private serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
