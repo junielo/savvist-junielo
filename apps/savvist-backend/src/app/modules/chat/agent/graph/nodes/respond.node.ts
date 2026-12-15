@@ -6,6 +6,7 @@ import { ASSISTANT_PROFILE as P } from '../../intent/assistant-profile';
 import { ReplyWriter } from '../../llm/reply-writer';
 import { ObservabilityService } from '../../observability/observability.service';
 import { ReadTool } from '../../tools/read.tool';
+import { cleanAgentResponse } from '../../utils/response-cleaner.util';
 
 function textOf(msg: BaseMessage): string {
   const c = msg.content;
@@ -81,7 +82,8 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
         text = prefix + "I had to stop processing your request due to an interruption.";
       }
     } else if (agentSteps > 0 && AIMessage.isInstance(lastMsg) && textOf(lastMsg).length > 0) {
-      text = prefix + textOf(lastMsg);
+      const cleaned = cleanAgentResponse(textOf(lastMsg));
+      text = prefix ? prefix + cleaned : cleaned;
     } else if (isUncertaintyQuery && options?.readTool && state.context?.userId) {
       const userId = new Types.ObjectId(state.context.userId);
       const today = state.context.today;
@@ -162,8 +164,18 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
       text = "I couldn't complete that request yet. Please try again or rephrase it.";
     }
 
+    const finalCleanedText = cleanAgentResponse(text);
+    const aiMessage = (agentSteps > 0 && AIMessage.isInstance(lastMsg) && lastMsg.id)
+      ? new AIMessage({
+          id: lastMsg.id,
+          content: finalCleanedText,
+          additional_kwargs: lastMsg.additional_kwargs,
+          response_metadata: lastMsg.response_metadata,
+        })
+      : new AIMessage(finalCleanedText);
+
     return {
-      messages: [new AIMessage(text)],
+      messages: [aiMessage],
       readResult: null, // keep it out of later checkpoints
       writeResult: null,
       pending_action: null,

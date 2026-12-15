@@ -5,6 +5,7 @@ import { buildAgentSystemPrompt } from '../../llm/prompts/agent.prompt';
 import { SystemMessage, AIMessage } from '@langchain/core/messages';
 import { Logger } from '@nestjs/common';
 import { ObservabilityService } from '../../observability/observability.service';
+import { cleanAgentResponse } from '../../utils/response-cleaner.util';
 
 const logger = new Logger('AgentPlanNode');
 const MAX_AGENT_STEPS = 8;
@@ -41,7 +42,12 @@ export function agentPlanNodeFactory(deps: AgentPlanDeps) {
       observability?.setThought(`Planning agent step ${currentSteps + 1} with available tools`);
       const response = await modelWithTools.invoke(messages);
       
-      const content = typeof response.content === 'string' ? response.content : '';
+      let content = typeof response.content === 'string' ? response.content : '';
+      if (!response.tool_calls?.length && content) {
+        content = cleanAgentResponse(content);
+        response.content = content;
+      }
+
       if (content.trim()) {
         observability?.setThought(content.trim());
       }

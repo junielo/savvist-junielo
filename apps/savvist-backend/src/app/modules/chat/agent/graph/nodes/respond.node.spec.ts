@@ -204,4 +204,22 @@ describe('respondNode', () => {
     const result = await respondNode(state);
     expect((result.messages?.[0] as AIMessage).content).toContain('Yes, you can afford a GPU');
   });
+
+  it('should deduplicate agent message text and preserve message ID when state.agentSteps > 0 and lastMsg has duplicate content', async () => {
+    const duplicateText = 'You have a strong cash position. You have a strong cash position.';
+    const state = {
+      ...baseState,
+      agentSteps: 1,
+      messages: [
+        new HumanMessage('How is my cash position?'),
+        new AIMessage({ id: 'msg-123', content: duplicateText }),
+      ],
+      intentResult: { intent: 'check_balances', group: 'read' },
+    } as any;
+
+    const result = await respondNode(state);
+    const msg = result.messages?.[0] as AIMessage;
+    expect(msg.content).toBe('You have a strong cash position.');
+    expect(msg.id).toBe('msg-123');
+  });
 });

@@ -12,7 +12,7 @@ export class AgentModelService {
     const modelName = this.config.get<string>('AGENT_MODEL') ?? 'gemini-3.5-flash-lite';
     const apiKey =
       this.config.get<string>('GEMINI_API_KEY') ?? this.config.get<string>('GOOGLE_API_KEY');
-    const rawThinking = (this.config.get<string>('THINKING_LEVEL') ?? 'MEDIUM').toUpperCase();
+    const rawThinking = (this.config.get<string>('THINKING_LEVEL') ?? 'HIGH').toUpperCase();
     const thinkingLevel = (rawThinking === 'LOW' || rawThinking === 'MEDIUM' || rawThinking === 'HIGH'
       ? rawThinking
       : 'MEDIUM') as 'LOW' | 'MEDIUM' | 'HIGH';

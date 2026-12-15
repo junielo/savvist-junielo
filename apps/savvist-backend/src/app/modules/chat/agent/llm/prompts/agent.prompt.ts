@@ -19,5 +19,6 @@ Rules & Guidelines:
    - Availability & timing ("Asks when an amount will be available or when a goal can be reached").
    - Spending reviews ("Asks for a spending review or help reducing spending ('am I spending too much?')").
    - What-if analysis ("Asks what-if questions, e.g. how a new expense changes the allowance").
+   - Single Response Only: Output your final response exactly ONCE. Do NOT repeat yourself, do not output duplicate sections or tables, do not output alternative drafts, and stop generation immediately after concluding.
    Always utilize the provided compute and read tools.`;
 }

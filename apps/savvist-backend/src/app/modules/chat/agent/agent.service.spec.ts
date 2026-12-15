@@ -241,5 +241,58 @@ describe('AgentService', () => {
       expect(res.reply).toBe('You have 1 upcoming expense.');
       expect(setResponseSpy).toHaveBeenCalledWith('You have 1 upcoming expense.');
     });
+
+    it('cleans multi-paragraph duplicate responses (Entry 0 case) before returning and setting observability response', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: [],
+        tasks: [],
+      });
+
+      const observeService = (service as any).observeService;
+      const setResponseSpy = jest.spyOn(observeService, 'setResponse');
+
+      const entry0Text = 'You have a strong cash position for Christmas?You have a strong cash position for Christmas';
+      const invokeSpy = jest.spyOn(graph, 'invoke').mockResolvedValueOnce({
+        messages: [new AIMessage(entry0Text)],
+        intentResult: { intent: 'read_expenses' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'How is my cash position?',
+      });
+
+      expect(res.reply).toBe('You have a strong cash position for Christmas');
+      expect(setResponseSpy).toHaveBeenCalledWith('You have a strong cash position for Christmas');
+    });
+
+    it('cleans glued draft responses (Entry 1 case) before returning and setting observability response', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: [],
+        tasks: [],
+      });
+
+      const observeService = (service as any).observeService;
+      const setResponseSpy = jest.spyOn(observeService, 'setResponse');
+
+      const entry1Text = 'Here is your summary.\n\nTotal: $500\n\n(Requires further savings)By December 31, review.\n\n(Requires further savings)By December 31, review.';
+      const invokeSpy = jest.spyOn(graph, 'invoke').mockResolvedValueOnce({
+        messages: [new AIMessage(entry1Text)],
+        intentResult: { intent: 'read_expenses' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'Summarize my finances',
+      });
+
+      expect(res.reply).toContain('Here is your summary.');
+      expect(res.reply).not.toMatch(/\(Requires further savings\).*\(Requires further savings\)/);
+      expect(setResponseSpy).toHaveBeenCalledWith(res.reply);
+    });
   });
 });
