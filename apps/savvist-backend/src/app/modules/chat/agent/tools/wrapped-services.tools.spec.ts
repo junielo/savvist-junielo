@@ -745,4 +745,40 @@ describe('WrappedServiceTools', () => {
     );
     expect(res).toEqual({ success: true, message: 'Marked expense paid' });
   });
+
+  it('should invoke create_account_entry tool successfully', async () => {
+    const mockReadTool = {} as ReadTool;
+    const mockWriteTool = {
+      createAccountEntry: jest.fn().mockResolvedValue({ success: true, message: 'Account created successfully' }),
+    } as any;
+    const tools = getWrappedServiceTools({ readTool: mockReadTool, writeTool: mockWriteTool });
+    const createAccountEntryTool = tools.find((t) => t.name === 'create_account_entry')!;
+    const res = await createAccountEntryTool.invoke(
+      { name: 'Maya Wallet', type: 'cash' },
+      { configurable: { userId: '507f1f77bcf86cd799439011' } }
+    );
+    expect(mockWriteTool.createAccountEntry).toHaveBeenCalledWith(
+      expect.any(Object),
+      { name: 'Maya Wallet', type: 'cash', sortOrder: undefined }
+    );
+    expect(res).toEqual({ success: true, message: 'Account created successfully' });
+  });
+
+  it('should invoke create_account_entry_batch tool successfully', async () => {
+    const mockReadTool = {} as ReadTool;
+    const mockWriteTool = {
+      createAccountEntryBatch: jest.fn().mockResolvedValue({ success: true, message: 'Accounts created successfully' }),
+    } as any;
+    const tools = getWrappedServiceTools({ readTool: mockReadTool, writeTool: mockWriteTool });
+    const createAccountEntryBatchTool = tools.find((t) => t.name === 'create_account_entry_batch')!;
+    const res = await createAccountEntryBatchTool.invoke(
+      { entries: [{ name: 'Maya', type: 'cash' }] },
+      { configurable: { userId: '507f1f77bcf86cd799439011' } }
+    );
+    expect(mockWriteTool.createAccountEntryBatch).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({ entries: [{ name: 'Maya', type: 'cash' }] })
+    );
+    expect(res).toEqual({ success: true, message: 'Accounts created successfully' });
+  });
 });

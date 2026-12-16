@@ -92,6 +92,19 @@ export interface SwapWishlistPriorityParams {
   item2Name: string;
 }
 
+export interface CreateAccountEntryItem {
+  name: string;
+  type: string;
+  sortOrder?: number;
+}
+
+export interface CreateAccountEntryBatchParams {
+  entries?: CreateAccountEntryItem[];
+  name?: string;
+  type?: string;
+  sortOrder?: number;
+}
+
 export const MarkExpensePaidItemSchema = z.object({
   targetName: z.string().trim().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((v) => v ?? null),
@@ -1024,6 +1037,69 @@ export class WriteTool {
       this.logger.error('Failed to create account entry', msg);
       const errorResult: WriteResult = { error: msg };
       this.observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
+  async createAccountEntryBatch(userId: Types.ObjectId, params: CreateAccountEntryBatchParams): Promise<WriteResult> {
+    const rawItems: CreateAccountEntryItem[] =
+      params.entries && params.entries.length > 0
+        ? params.entries
+        : params.name && params.type
+          ? [{ name: params.name, type: params.type, sortOrder: params.sortOrder }]
+          : [];
+
+    if (rawItems.length === 0) {
+      const error = 'No account entry items specified to create.';
+      this.observability?.setToolCall('write-tool', { method: 'createAccountEntryBatch', userId: String(userId), params, error });
+      return { error };
+    }
+
+    for (const item of rawItems) {
+      if (!item.name || item.name.trim().length === 0) {
+        const error = 'Account entry name cannot be empty.';
+        this.observability?.setToolCall('write-tool', { method: 'createAccountEntryBatch', userId: String(userId), params, error });
+        return { error };
+      }
+      if (!item.type || item.type.trim().length === 0) {
+        const error = `Account entry type for "${item.name}" cannot be empty.`;
+        this.observability?.setToolCall('write-tool', { method: 'createAccountEntryBatch', userId: String(userId), params, error });
+        return { error };
+      }
+    }
+
+    try {
+      const createdRecords: any[] = [];
+      for (const item of rawItems) {
+        const created = await this.accountEntriesService.create(userId, {
+          name: item.name.trim(),
+          type: item.type as any,
+          sortOrder: item.sortOrder,
+        });
+        createdRecords.push(created);
+      }
+
+      let message: string;
+      if (createdRecords.length === 1) {
+        message = `Account "${createdRecords[0].name}" created successfully.`;
+      } else {
+        const lines = createdRecords.map((acc) => `- ${acc.name} (${acc.type})`);
+        message = `Successfully created ${createdRecords.length} account entries:\n${lines.join('\n')}`;
+      }
+
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: createdRecords,
+        action: 'created',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'createAccountEntryBatch', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to create account entry batch', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'createAccountEntryBatch', userId: String(userId), params, error: msg });
       return errorResult;
     }
   }

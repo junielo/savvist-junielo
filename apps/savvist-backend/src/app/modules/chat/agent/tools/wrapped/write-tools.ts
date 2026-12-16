@@ -220,6 +220,74 @@ export function getWriteTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const createAccountEntryTool = tool(
+    async ({ name, type, sortOrder }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!deps.writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await deps.writeTool.createAccountEntry(userId, { name, type, sortOrder });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'create_account_entry',
+      description:
+        'Create a new financial account definition (saved once, e.g. "BDO Savings", "GCash", "Credit Card"). Note that accounts hold no balance initially; daily balances are recorded separately using update_account_balance.',
+      schema: z.object({
+        name: z.string().trim().min(1).max(60).describe('Name of the account entry (1 to 60 chars, unique per user, e.g. "BDO Savings", "GCash")'),
+        type: z.enum(['cash', 'credit', 'savings']).describe('Account type: strictly "cash", "credit", or "savings"'),
+        sortOrder: z.number().optional().describe('Optional manual sort order for display prioritization in the Add Amounts dialog'),
+      }),
+    }
+  );
+
+  const createAccountEntryBatchTool = tool(
+    async ({ entries, name, type, sortOrder }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!deps.writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await deps.writeTool.createAccountEntryBatch(userId, { entries, name, type, sortOrder });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'create_account_entry_batch',
+      description:
+        'Create one or multiple financial account definitions in batch (saved once). Supports an "entries" array for multiple accounts or single account parameters (name, type, sortOrder). Note that accounts hold no balance initially.',
+      schema: z.object({
+        entries: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).max(60).describe('Account name (1 to 60 chars)'),
+              type: z.enum(['cash', 'credit', 'savings']).describe('Account type: strictly "cash", "credit", or "savings"'),
+              sortOrder: z.number().optional().describe('Optional manual sort order'),
+            })
+          )
+          .optional()
+          .describe('Optional array of multiple account entries to create in batch'),
+        name: z.string().trim().min(1).max(60).optional().describe('Name of a single account entry to create'),
+        type: z.enum(['cash', 'credit', 'savings']).optional().describe('Type of a single account entry ("cash", "credit", or "savings")'),
+        sortOrder: z.number().optional().describe('Optional manual sort order for display prioritization'),
+      }).refine((v) => (v.entries && v.entries.length > 0) || (v.name && v.type), {
+        message: 'Provide either "entries" array or both "name" and "type"',
+      }),
+    }
+  );
+
   return [
     deleteExpenseTool,
     markExpensesPaidTool,
@@ -227,5 +295,7 @@ export function getWriteTools(deps: WrappedServiceToolsDeps) {
     updateAccountBalanceTool,
     createWishlistTool,
     createWishlistBatchTool,
+    createAccountEntryTool,
+    createAccountEntryBatchTool,
   ];
 }

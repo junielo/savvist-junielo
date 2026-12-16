@@ -897,4 +897,57 @@ describe('WriteTool', () => {
       ).rejects.toThrow('Payment date cannot be more than 7 days in the past');
     });
   });
+
+  describe('createAccountEntryBatch', () => {
+    beforeEach(() => {
+      mockAccountEntriesService.create = jest.fn().mockImplementation((_uid, dto) =>
+        Promise.resolve({
+          _id: new Types.ObjectId(),
+          userId,
+          ...dto,
+        }),
+      );
+    });
+
+    it('successfully creates a single account entry', async () => {
+      const res = await writeTool.createAccountEntryBatch(userId, {
+        name: 'Maya Wallet',
+        type: 'digital_wallet',
+      });
+
+      expect(res.success).toBe(true);
+      if ('success' in res) {
+        expect(res.message).toContain('Account "Maya Wallet" created successfully');
+      }
+      expect(mockAccountEntriesService.create).toHaveBeenCalledWith(userId, {
+        name: 'Maya Wallet',
+        type: 'digital_wallet',
+        sortOrder: undefined,
+      });
+    });
+
+    it('successfully creates multiple account entries in a batch', async () => {
+      const res = await writeTool.createAccountEntryBatch(userId, {
+        entries: [
+          { name: 'Maya', type: 'digital_wallet' },
+          { name: 'BPI Savings', type: 'bank' },
+        ],
+      });
+
+      expect(res.success).toBe(true);
+      if ('success' in res) {
+        expect(res.message).toContain('Successfully created 2 account entries');
+      }
+      expect(mockAccountEntriesService.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns error when no entries or name/type are specified', async () => {
+      const res = await writeTool.createAccountEntryBatch(userId, {});
+
+      expect('error' in res).toBe(true);
+      if ('error' in res) {
+        expect(res.error).toContain('No account entry items specified to create');
+      }
+    });
+  });
 });
