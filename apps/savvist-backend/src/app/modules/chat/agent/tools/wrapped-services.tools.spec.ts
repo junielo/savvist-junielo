@@ -781,4 +781,22 @@ describe('WrappedServiceTools', () => {
     );
     expect(res).toEqual({ success: true, message: 'Accounts created successfully' });
   });
+
+  it('should invoke update_base_salary tool successfully and update base salary', async () => {
+    const mockReadTool = {} as ReadTool;
+    const mockWriteTool = {
+      updateSalary: jest.fn().mockResolvedValue({ success: true, message: 'Successfully updated your base salary to ₱50,000.00.' }),
+    } as any;
+    const tools = getWrappedServiceTools({ readTool: mockReadTool, writeTool: mockWriteTool });
+    const updateBaseSalaryTool = tools.find((t) => t.name === 'update_base_salary')!;
+    const res = await updateBaseSalaryTool.invoke(
+      { baseSalary: 50000, isUnemployed: false },
+      { configurable: { userId: '507f1f77bcf86cd799439011' } }
+    );
+    expect(mockWriteTool.updateSalary).toHaveBeenCalledWith(
+      expect.any(Object),
+      { baseSalary: 50000, isUnemployed: false }
+    );
+    expect(res).toEqual({ success: true, message: 'Successfully updated your base salary to ₱50,000.00.' });
+  });
 });
