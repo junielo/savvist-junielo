@@ -13,10 +13,13 @@ export class ReplyWriter {
   ) { }
 
   async writeReply(intent: string, readResult: unknown, question: string): Promise<string> {
-    const model = this.gemini.getModel();
+    const model = this.gemini.getModel(0.2);
     const prompt = buildReplyPrompt({ intent, readResult, question });
 
     try {
+      if (typeof this.observability?.setThought === 'function') {
+        this.observability.setThought(`Formulating natural language reply for intent "${intent}"`);
+      }
       const response = await model.invoke(prompt);
       let reply = typeof response.content === 'string' ? response.content : String(response.content);
       reply = reply.replace(/^(hello|hi|hey)[,!.]?\s*(i['’]?m|i am)\s+savvist[!.]?\s*/i, '').trim();

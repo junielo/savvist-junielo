@@ -824,4 +824,77 @@ describe('WriteTool', () => {
       expect(mockWishlistService.updateType).not.toHaveBeenCalled();
     });
   });
+
+  describe('markExpensesPaid', () => {
+    const expenseId1 = new Types.ObjectId();
+    const expenseId2 = new Types.ObjectId();
+    const mockExpense1 = { _id: expenseId1, name: 'Rent', amount: 15000, dayOfMonth: 5 };
+    const mockExpense2 = { _id: expenseId2, name: 'Electricity', amount: 2500, dayOfMonth: 15 };
+
+    beforeEach(() => {
+      mockExpensesService.findAll.mockResolvedValue([mockExpense1, mockExpense2]);
+      mockExpensesService.markAsPaid = jest.fn().mockImplementation((_uid, id, date) =>
+        Promise.resolve({
+          _id: id,
+          name: id.equals(expenseId1) ? 'Rent' : 'Electricity',
+          amount: id.equals(expenseId1) ? 15000 : 2500,
+          paidDate: date,
+        }),
+      );
+    });
+
+    it('successfully marks a single expense as paid with valid date', async () => {
+      const res = await writeTool.markExpensesPaid(
+        userId,
+        { items: [{ targetName: 'Rent', date: '2026-12-04' }] },
+        '2026-12-04',
+      );
+
+      expect(res.success).toBe(true);
+      if ('success' in res) {
+        expect(res.message).toContain('Successfully marked expense "Rent"');
+        expect(res.message).toContain('2026-12-04');
+      }
+      expect(mockExpensesService.markAsPaid).toHaveBeenCalledWith(userId, expenseId1, '2026-12-04');
+    });
+
+    it('successfully marks multiple expenses as paid in a batch', async () => {
+      const res = await writeTool.markExpensesPaid(
+        userId,
+        {
+          items: [
+            { targetName: 'Rent', date: '2026-12-04' },
+            { targetName: 'Electricity', date: '2026-12-03' },
+          ],
+        },
+        '2026-12-04',
+      );
+
+      expect(res.success).toBe(true);
+      if ('success' in res) {
+        expect(res.message).toContain('Successfully marked 2 expenses as paid');
+      }
+      expect(mockExpensesService.markAsPaid).toHaveBeenCalledTimes(2);
+    });
+
+    it('throws BadRequestException when payment date is in the future', async () => {
+      await expect(
+        writeTool.markExpensesPaid(
+          userId,
+          { items: [{ targetName: 'Rent', date: '2026-12-05' }] },
+          '2026-12-04',
+        ),
+      ).rejects.toThrow('Payment date cannot be in the future');
+    });
+
+    it('throws BadRequestException when payment date is more than 7 days in the past', async () => {
+      await expect(
+        writeTool.markExpensesPaid(
+          userId,
+          { items: [{ targetName: 'Rent', date: '2026-11-20' }] },
+          '2026-12-04',
+        ),
+      ).rejects.toThrow('Payment date cannot be more than 7 days in the past');
+    });
+  });
 });

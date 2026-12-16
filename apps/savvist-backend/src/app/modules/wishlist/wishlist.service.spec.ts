@@ -6,11 +6,13 @@ import { Types } from 'mongoose';
 import { TransactionService } from '../../database/transaction.service';
 import { RecordLogsService } from '../record-logs/record-logs.service';
 import { WishlistItem } from './schemas/wishlist.schema';
+import { WishlistContext } from './schemas/wishlist-context.schema';
 import { WishlistService } from './wishlist.service';
 
 describe('WishlistService', () => {
   let service: WishlistService;
   let mockWishlistModel: any;
+  let mockWishlistContextModel: any;
   let mockTransactionService: any;
   let mockRecordLogsService: any;
 
@@ -19,6 +21,13 @@ describe('WishlistService', () => {
 
   beforeEach(async () => {
     mockWishlistModel = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      create: jest.fn(),
+      findOneAndDelete: jest.fn(),
+    };
+
+    mockWishlistContextModel = {
       find: jest.fn(),
       findOne: jest.fn(),
       create: jest.fn(),
@@ -39,6 +48,10 @@ describe('WishlistService', () => {
         {
           provide: getModelToken(WishlistItem.name),
           useValue: mockWishlistModel,
+        },
+        {
+          provide: getModelToken(WishlistContext.name),
+          useValue: mockWishlistContextModel,
         },
         {
           provide: TransactionService,

@@ -78,4 +78,12 @@ export class ExpensesController {
   ) {
     return this.expensesService.remove(user._id, id);
   }
+
+  @Post(':id/pay')
+  markAsPaid(
+    @CurrentUser() user: UserDocument,
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+  ) {
+    return this.expensesService.markAsPaid(user._id, id);
+  }
 }

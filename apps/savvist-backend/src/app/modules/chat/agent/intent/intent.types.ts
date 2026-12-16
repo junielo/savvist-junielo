@@ -26,6 +26,7 @@ export const WRITE_INTENTS = [
   'manage_entry_record',
   'manage_expense',
   'manage_wishlist',
+  'manage_wishlist_batch',
   'swap_wishlist_priority',
   'manage_reminder',
   'manage_memory',

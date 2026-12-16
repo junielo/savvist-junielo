@@ -1,74 +1,25 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { AgentStateType } from './agent.state';
+import { AIMessage } from '@langchain/core/messages';
 
-export function routeAfterGuard(state: AgentStateType): string {
-  // Routes based on whether the user is answering a clarification question
-  if (state.awaiting_clarification) {
-    return 'extract-slots';
-  }
-  return 'classify-intent';
-}
-
-export function routeAfterClassify(state: AgentStateType): string {
-  const intent = state.intentResult;
-  if (!intent || intent.group === 'unknown') {
-    return 'clarify';
-  }
-  if (intent.group === 'non-domain') {
+export function routeAfterAgentPlan(state: AgentStateType): string {
+  if (state.agentStop) {
     return 'respond';
   }
-  if (intent.isFollowUp) {
-    return 'rewrite-query';
-  }
-  // Groups C (Read), D (Write), E (Analysis)
-  return 'extract-slots';
-}
-
-export function routeAfterSlots(state: AgentStateType): string {
-  // If slots are missing or incomplete, clarify; otherwise proceed to capability/policy check
-  if (state.slots?.incomplete) {
-    return 'clarify';
-  }
-  return 'capability-check';
-}
-
-export function routeAfterCapability(state: AgentStateType): string {
-  const cap = state.intentResult?.capabilityCheck;
-  if (cap?.blocked || cap?.invalid) {
-    return 'blocked';
-  }
-  const group = state.intentResult?.group;
-  if (group === 'read') {
-    return 'read-data';
-  }
-  if (group === 'analysis') {
-    return 'analyze';
-  }
-  if (group === 'write') {
-    return 'prepare-action';
+  const lastMessage = state.messages[state.messages.length - 1];
+  if (
+    lastMessage instanceof AIMessage &&
+    Array.isArray(lastMessage.tool_calls) &&
+    lastMessage.tool_calls.length > 0
+  ) {
+    return 'agent-tools';
   }
   return 'respond';
 }
 
-export function routeAfterResolve(state: AgentStateType): string {
-  const action = state.pending_action?.resolution;
-  if (action === 'confirm') {
-    return 'execute-write';
-  }
-  if (action === 'deny' || action === 'cancel') {
+export function routeAfterAgentTools(state: AgentStateType): string {
+  if (state.agentStop) {
     return 'respond';
   }
-  if (action === 'correction') {
-    return 'extract-slots';
-  }
-  if (action === 'new_request') {
-    return 'classify-intent';
-  }
-  return 'respond';
-}
-
-export function routeAfterExec(state: AgentStateType): string {
-  if (state.pending_action?.conflict) {
-    return 'prepare-action';
-  }
-  return 'respond';
+  return 'agent-plan';
 }

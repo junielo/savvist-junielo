@@ -5,19 +5,22 @@ import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { Command } from '@langchain/langgraph';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { buildGraph } from './graph/agent.graph';
-import type { IntentClassifierPort } from './graph/nodes/classify-intent.node';
+import type { IntentClassifierPort } from './intent/intent-classifier.port';
 import { INTENT_CLASSIFIER } from './intent/intent-classifier.token';
 import { CHECKPOINTER } from './persistence/mongo-checkpointer.provider';
 import { QueryRewriter } from './llm/query-rewriter';
 import { SlotExtractor } from './llm/slot-extractor';
+import { AgentModelService } from './llm/agent-model.service';
 import { ReadTool } from './tools/read.tool';
 import { ProductSearchService } from './tools/product-search.service';
 import { WriteTool } from './tools/write.tool';
 import { ReplyWriter } from './llm/reply-writer';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { ObservabilityService } from './observability/observability.service';
-import { JevClient, type ConfirmationResolutionResult } from './intent/classifiers/jev.client';
+import { JevClient } from './intent/classifiers/jev.client';
 import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
+import { getWrappedServiceTools } from './tools/wrapped-services.tools';
+import { cleanAgentResponse } from './utils/response-cleaner.util';
 
 export interface AgentReply {
   reply: string;
@@ -44,8 +47,10 @@ export class AgentService {
     private readonly jevClient?: JevClient,
     @Optional() productSearchService?: ProductSearchService,
     @Optional() private readonly userContextProvider?: MongooseUserContextProvider,
+    @Optional() private readonly agentModelService?: AgentModelService,
   ) {
     this.queryRewriter = queryRewriter;
+    const agentTools = getWrappedServiceTools({ readTool, writeTool, productSearchService });
     this.graph = buildGraph(
       {
         classifier,
@@ -58,6 +63,8 @@ export class AgentService {
         capabilityService: capabilityCheck,
         observability: this.observeService,
         jevClient: this.jevClient,
+        agentModelService: this.agentModelService,
+        agentTools,
         loadContext: {
           userContext: this.userContextProvider,
           defaultTimeZone: config.get<string>('AGENT_DEFAULT_TIMEZONE', 'Asia/Manila'),
@@ -94,76 +101,6 @@ export class AgentService {
             next.includes('confirm-first'));
 
         if (isPaused) {
-          // 1. Evaluate user confirmation intent using Jev
-          let confirmationRes: ConfirmationResolutionResult | null = null;
-          const pendingAction = (snapshot as any)?.values?.pending_action;
-          const actionDesc = pendingAction?.description;
-
-          if (this.jevClient) {
-            try {
-              confirmationRes = await this.jevClient.resolveConfirmationResponse(p.text, actionDesc);
-            } catch {
-              // fallback
-            }
-          }
-
-          const isConfirm = confirmationRes?.resolution === 'confirm';
-          const isDeny = !isConfirm && confirmationRes?.resolution === 'deny';
-
-          // 2. If user confirmed or denied, process write + any deferred/secondary queries
-          if (isConfirm || isDeny) {
-            const previousQueued = ((snapshot as any)?.values?.queued_queries as string[]) || [];
-            const queue = [...previousQueued];
-
-            if (confirmationRes?.hasSecondaryRequest) {
-              const secondaryQuery = await this.queryRewriter.extractSecondaryQuery(p.text);
-              if (secondaryQuery && secondaryQuery.trim().length > 0) {
-                queue.push(secondaryQuery.trim());
-              }
-            }
-
-            // Step 1: Resume the graph with confirmation or denial ('yes' or 'no')
-            const step1Action = isConfirm ? 'yes' : 'no';
-            const step1Input = new Command({ resume: step1Action });
-            const step1Result = await this.graph.invoke(step1Input as any, config);
-            const step1Reply = this.replyFrom(step1Result.messages);
-
-            // Circuit breaker: If step 1 failed or triggered conflict, return step 1 immediately
-            const step1Conflict = Boolean(step1Result.pending_action?.conflict);
-            const step1Error = step1Result.writeResult?.success === false;
-
-            if (step1Conflict || step1Error || queue.length === 0) {
-              this.observeService.setResponse(step1Reply);
-              return {
-                reply: step1Reply,
-                intent: step1Result.intentResult?.intent ?? null,
-              };
-            }
-
-            // Step 2: Parallel execution of all queued queries
-            let lastQueueIntent: string | null = null;
-            const queueReplies = await Promise.all(
-              queue.map(async (query) => {
-                const res = await this.graph.invoke(
-                  { messages: [new HumanMessage(query)], queued_queries: [] },
-                  config,
-                );
-                if (res.intentResult?.intent) {
-                  lastQueueIntent = res.intentResult.intent;
-                }
-                return this.replyFrom(res.messages);
-              }),
-            );
-
-            const combinedReply = [step1Reply, ...queueReplies].filter(Boolean).join('\n\n');
-            this.observeService.setResponse(combinedReply);
-
-            return {
-              reply: combinedReply,
-              intent: lastQueueIntent ?? step1Result.intentResult?.intent ?? null,
-            };
-          }
-
           input = new Command({ resume: p.text });
         } else {
           // Thread is not paused: check for compound multi-intent prompt
@@ -188,9 +125,10 @@ export class AgentService {
 
             if (isPausedNow) {
               const reply = this.replyFrom(firstResult.messages);
-              this.observeService.setResponse(reply);
+              const cleanedReply = cleanAgentResponse(reply);
+              this.observeService.setResponse(cleanedReply);
               return {
-                reply,
+                reply: cleanedReply,
                 intent: firstResult.intentResult?.intent ?? null,
               };
             }
@@ -207,11 +145,13 @@ export class AgentService {
             );
 
             const allReplies = [this.replyFrom(firstResult.messages), ...remainingReplies];
-            const combinedReply = allReplies.filter(Boolean).join('\n\n');
-            this.observeService.setResponse(combinedReply);
+            const cleanedReplies = allReplies.filter(Boolean).map((r) => cleanAgentResponse(r));
+            const combinedReply = [...new Set(cleanedReplies)].join('\n\n');
+            const finalCombinedReply = cleanAgentResponse(combinedReply);
+            this.observeService.setResponse(finalCombinedReply);
 
             return {
-              reply: combinedReply,
+              reply: finalCombinedReply,
               intent: firstResult.intentResult?.intent ?? null,
             };
           }
@@ -222,9 +162,10 @@ export class AgentService {
 
       const result = await this.graph.invoke(input as any, config);
       const reply = this.replyFrom(result.messages);
-      this.observeService.setResponse(reply);
+      const cleanedReply = cleanAgentResponse(reply);
+      this.observeService.setResponse(cleanedReply);
       return {
-        reply,
+        reply: cleanedReply,
         intent: result.intentResult?.intent ?? null,
       };
     });
@@ -234,7 +175,7 @@ export class AgentService {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
       if (AIMessage.isInstance(m) && typeof m.content === 'string' && m.content) {
-        return m.content;
+        return cleanAgentResponse(m.content);
       }
     }
     throw new Error('Graph produced no assistant reply');

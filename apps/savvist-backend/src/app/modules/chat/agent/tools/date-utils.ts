@@ -2,10 +2,28 @@
 // Pure date helpers. Dates are plain "YYYY-MM-DD" strings, so there is no time-of-day
 // or time-zone drift once "today" has been resolved in the user's time zone.
 
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function validateTimeZone(tz?: string): string {
+  if (tz && isValidTimeZone(tz)) {
+    return tz;
+  }
+  console.warn(`[DateUtils] Invalid or missing timeZone "${tz}", falling back to Asia/Manila`);
+  return 'Asia/Manila';
+}
+
 export function todayIn(timeZone: string, now: Date = new Date()): string {
+  const tz = validateTimeZone(timeZone);
   // en-CA formats as YYYY-MM-DD
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
+    timeZone: tz,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -50,10 +68,12 @@ export function daysInMonth(year: number, month: number): number {
 export function computeNextDueDate(
   dayOfMonth: number,
   months: number[] = [],
-  today: string = todayIn('UTC'),
+  timeZone: string,
+  now: Date = new Date(),
 ): string | null {
   if (dayOfMonth < 1 || dayOfMonth > 31) return null;
 
+  const today = todayIn(timeZone, now);
   const [currYear, currMonth] = today.split('-').map(Number);
   if (!currYear || !currMonth) return null;
 
@@ -87,10 +107,12 @@ export function computeNextDueDate(
 export function computePreviousDueDate(
   dayOfMonth: number,
   months: number[] = [],
-  today: string = todayIn('UTC'),
+  timeZone: string,
+  now: Date = new Date(),
 ): string | null {
   if (dayOfMonth < 1 || dayOfMonth > 31) return null;
 
+  const today = todayIn(timeZone, now);
   const [currYear, currMonth] = today.split('-').map(Number);
   if (!currYear || !currMonth) return null;
 
@@ -130,10 +152,12 @@ export interface DueDateInfo {
  */
 export function computeExpenseDueDateInfo(
   expense: { dayOfMonth: number; months?: number[] },
-  today: string,
+  timeZone: string,
+  now: Date = new Date(),
 ): DueDateInfo {
-  const nextDueDate = computeNextDueDate(expense.dayOfMonth, expense.months, today);
-  const previousDueDate = computePreviousDueDate(expense.dayOfMonth, expense.months, today);
+  const today = todayIn(timeZone, now);
+  const nextDueDate = computeNextDueDate(expense.dayOfMonth, expense.months, timeZone, now);
+  const previousDueDate = computePreviousDueDate(expense.dayOfMonth, expense.months, timeZone, now);
   const daysUntilDue = nextDueDate ? daysBetween(today, nextDueDate) : null;
   return { nextDueDate, daysUntilDue, previousDueDate };
 }
@@ -170,6 +194,26 @@ export function normalizeDate(input: string, today: string): NormalizeResult {
   if (s === 'today') return good(today);
   if (s === 'tomorrow') return good(addDays(today, 1));
   if (s === 'yesterday') return good(addDays(today, -1));
+
+  if (s === 'end of this year' || s === 'end of the year') {
+    const year = Number(today.slice(0, 4));
+    return good(`${year}-12-31`);
+  }
+  if (s === 'end of month' || s === 'end of this month') {
+    const [y, m] = today.split('-').map(Number);
+    const lastDay = daysInMonth(y, m);
+    return good(toIso(y, m, lastDay)!);
+  }
+  if (s === 'next month') {
+    const [y, m] = today.split('-').map(Number);
+    let nextY = y;
+    let nextM = m + 1;
+    if (nextM > 12) {
+      nextM = 1;
+      nextY++;
+    }
+    return good(toIso(nextY, nextM, 1)!);
+  }
 
   let m = s.match(/^in (\d{1,4}) days?$/);
   if (m) return good(addDays(today, Number(m[1])));
@@ -222,4 +266,100 @@ export function getOrdinalSuffix(n: number): string {
 
 export function formatOrdinal(n: number): string {
   return `${n}${getOrdinalSuffix(n)}`;
+}
+
+export function getPaydays(
+  from: string,
+  to: string,
+  salaryDay1?: number | null,
+  salaryDay2?: number | null,
+): { date: string; amount?: number }[] {
+  const paydays: { date: string; amount?: number }[] = [];
+  if (!salaryDay1 && !salaryDay2) return paydays;
+
+  const [fromY, fromM] = from.split('-').map(Number);
+  const [toY, toM] = to.split('-').map(Number);
+  if (!fromY || !fromM || !toY || !toM) return paydays;
+
+  let currY = fromY;
+  let currM = fromM;
+
+  while (currY < toY || (currY === toY && currM <= toM)) {
+    const maxDay = daysInMonth(currY, currM);
+    const daysToCheck = [salaryDay1, salaryDay2].filter((d): d is number => d != null && d > 0);
+
+    for (const d of daysToCheck) {
+      const day = Math.min(d, maxDay);
+      const iso = toIso(currY, currM, day);
+      if (iso && iso >= from && iso <= to) {
+        paydays.push({ date: iso });
+      }
+    }
+
+    currM++;
+    if (currM > 12) {
+      currM = 1;
+      currY++;
+    }
+  }
+
+  return paydays.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function expandExpenseOccurrences(
+  expense: { dayOfMonth: number; months?: number[]; amount?: number; name?: string },
+  from: string,
+  to: string,
+): { date: string; name?: string; amount?: number }[] {
+  const occurrences: { date: string; name?: string; amount?: number }[] = [];
+  const [fromY, fromM] = from.split('-').map(Number);
+  const [toY, toM] = to.split('-').map(Number);
+  if (!fromY || !fromM || !toY || !toM) return occurrences;
+
+  let currY = fromY;
+  let currM = fromM;
+
+  while (currY < toY || (currY === toY && currM <= toM)) {
+    if (!expense.months || expense.months.length === 0 || expense.months.includes(currM)) {
+      const maxDay = daysInMonth(currY, currM);
+      const day = Math.min(expense.dayOfMonth, maxDay);
+      const iso = toIso(currY, currM, day);
+      if (iso && iso >= from && iso <= to) {
+        occurrences.push({
+          date: iso,
+          ...(expense.name ? { name: expense.name } : {}),
+          ...(expense.amount !== undefined ? { amount: expense.amount } : {}),
+        });
+      }
+    }
+
+    currM++;
+    if (currM > 12) {
+      currM = 1;
+      currY++;
+    }
+  }
+
+  return occurrences.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function computeDayFacts(day: string, timeZone: string): { dayOfWeek: string; nthWeek: number } {
+  const [y, m, d] = day.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const daysOfWeek = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const dayOfWeek = daysOfWeek[dt.getUTCDay()];
+  const nthWeek = Math.ceil(d / 7);
+  return { dayOfWeek, nthWeek };
+}
+
+export function computeDailyDelta(
+  prevPosition: { cash: number; savings: number; credit: number },
+  currPosition: { cash: number; savings: number; credit: number },
+): { spentAmount: number; receivedAmount: number } {
+  const prevNet = prevPosition.cash + prevPosition.savings - prevPosition.credit;
+  const currNet = currPosition.cash + currPosition.savings - currPosition.credit;
+  const delta = currNet - prevNet;
+  const spentAmount = Math.max(0, -delta);
+  const receivedAmount = Math.max(0, delta);
+  return { spentAmount, receivedAmount };
 }

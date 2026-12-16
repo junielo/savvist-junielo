@@ -47,3 +47,72 @@ body {
   margin: 0;
   padding: 0;
 }
+
+.chat-md {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  min-width: 0;
+
+  p { margin: 0 0 0.75em; }
+  p:last-child { margin-bottom: 0; }
+
+  ul, ol { margin: 0 0 0.75em; padding-left: 1.5em; }
+  li { margin: 0.25em 0; }
+
+  strong { font-weight: 600; }
+
+  hr {
+    border: 0;
+    border-top: 1px solid var(--mat-sys-outline, rgba(128, 128, 128, 0.3));
+    margin: 1em 0;
+  }
+
+  code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: var(--mat-sys-surface-container, rgba(128, 128, 128, 0.15));
+    font-size: 0.9em;
+  }
+
+  pre {
+    overflow-x: auto;
+    padding: 0.75em;
+    border-radius: 8px;
+    background: var(--mat-sys-surface-container, rgba(128, 128, 128, 0.12));
+  }
+  pre code { padding: 0; background: none; }
+
+  blockquote {
+    margin: 0 0 0.75em;
+    padding-left: 0.75em;
+    border-left: 3px solid var(--mat-sys-outline, rgba(128, 128, 128, 0.4));
+  }
+
+  a { text-decoration: underline; color: var(--mat-sys-primary, inherit); }
+
+  /* Tables: scroll sideways inside the bubble instead of widening the page */
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin: 0.75em 0;
+    font-size: 0.9em;
+  }
+  th, td {
+    padding: 0.5em 0.75em;
+    text-align: left;
+    border-bottom: 1px solid var(--mat-sys-outline-variant, rgba(128, 128, 128, 0.25));
+  }
+  th {
+    font-weight: 600;
+    border-bottom-width: 2px;
+  }
+  tbody tr:nth-child(even) td { background: var(--mat-sys-surface-container-low, rgba(128, 128, 128, 0.06)); }
+
+  /* marked writes align="right" for the ---: columns */
+  th[align="right"], td[align="right"] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}

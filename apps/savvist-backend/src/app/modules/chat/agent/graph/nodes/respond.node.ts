@@ -6,6 +6,7 @@ import { ASSISTANT_PROFILE as P } from '../../intent/assistant-profile';
 import { ReplyWriter } from '../../llm/reply-writer';
 import { ObservabilityService } from '../../observability/observability.service';
 import { ReadTool } from '../../tools/read.tool';
+import { cleanAgentResponse } from '../../utils/response-cleaner.util';
 
 function textOf(msg: BaseMessage): string {
   const c = msg.content;
@@ -67,7 +68,23 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
     let text: string;
     let clarifying = false;
 
-    if (isUncertaintyQuery && options?.readTool && state.context?.userId) {
+    const agentSteps = state.agentSteps ?? 0;
+    const agentStop = state.agentStop;
+    const lastMsg = state.messages[state.messages.length - 1];
+    if (agentStop) {
+      if (agentStop === 'max_steps') {
+        text = prefix + (textOf(lastMsg) || "I've reached the maximum number of steps while working on your request. Here is what I gathered so far.");
+      } else if (agentStop === 'repeat_tool') {
+        text = prefix + "I noticed I was repeating the same action, so I stopped to avoid getting stuck. Let me know how you'd like to proceed.";
+      } else if (agentStop === 'max_web_calls') {
+        text = prefix + "I've reached the maximum number of web searches for this request.";
+      } else {
+        text = prefix + "I had to stop processing your request due to an interruption.";
+      }
+    } else if (agentSteps > 0 && AIMessage.isInstance(lastMsg) && textOf(lastMsg).length > 0) {
+      const cleaned = cleanAgentResponse(textOf(lastMsg));
+      text = prefix ? prefix + cleaned : cleaned;
+    } else if (isUncertaintyQuery && options?.readTool && state.context?.userId) {
       const userId = new Types.ObjectId(state.context.userId);
       const today = state.context.today;
       const [balances, pendingPayables] = await Promise.all([
@@ -112,7 +129,17 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
       text = state.awaiting_clarification ?? ASK_REPHRASE;
       clarifying = true;
     } else if (ir.group === 'analysis') {
-      text = `${prefix}Here is your analysis. (Note: this is an estimate based on your recorded entries and is not financial, tax, or legal advice.)`;
+      const result = state.readResult;
+      const disclaimer = ' (Note: this is an estimate based on your recorded entries and is not financial, tax, or legal advice.)';
+      if (!result || (result as any).error) {
+        text = "I couldn't perform that analysis right now. Please try again in a moment.";
+      } else if (options?.replyWriter) {
+        const question = state.slots?.standaloneQuery ?? '';
+        const reply = await options.replyWriter.writeReply(ir.intent, result, question);
+        text = prefix + reply + disclaimer;
+      } else {
+        text = prefix + 'Here is your analysis based on your records.' + disclaimer;
+      }
     } else if (ir.group === 'read') {
       const result = state.readResult;
       if (!result || result.error) {
@@ -137,11 +164,26 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
       text = "I couldn't complete that request yet. Please try again or rephrase it.";
     }
 
+    const finalCleanedText = cleanAgentResponse(text);
+    const aiMessage = (agentSteps > 0 && AIMessage.isInstance(lastMsg) && lastMsg.id)
+      ? new AIMessage({
+          id: lastMsg.id,
+          content: finalCleanedText,
+          additional_kwargs: lastMsg.additional_kwargs,
+          response_metadata: lastMsg.response_metadata,
+        })
+      : new AIMessage(finalCleanedText);
+
     return {
-      messages: [new AIMessage(text)],
+      messages: [aiMessage],
       readResult: null, // keep it out of later checkpoints
       writeResult: null,
       pending_action: null,
+      agentSteps: 0,
+      agentStop: null,
+      agentWebCalls: 0,
+      recentToolCallKeys: [],
+      pendingProposal: null,
       ...(clarifying ? {} : { awaiting_clarification: null }),
     };
   };

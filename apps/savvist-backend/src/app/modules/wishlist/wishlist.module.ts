@@ -6,10 +6,14 @@ import { RecordLogsModule } from '../record-logs/record-logs.module';
 import { WishlistController } from './wishlist.controller';
 import { WishlistService } from './wishlist.service';
 import { WishlistItem, WishlistSchema } from './schemas/wishlist.schema';
+import { WishlistContext, WishlistContextSchema } from './schemas/wishlist-context.schema';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: WishlistItem.name, schema: WishlistSchema }]),
+    MongooseModule.forFeature([
+      { name: WishlistItem.name, schema: WishlistSchema },
+      { name: WishlistContext.name, schema: WishlistContextSchema },
+    ]),
     UsersModule,
     RecordLogsModule,
   ],

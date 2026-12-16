@@ -13,6 +13,7 @@ export const WISHLIST_FIELDS = {
   priority:    { type: 'enum', values: Object.keys(PRIORITY_RANK) },
   createdAt:   { type: 'date' },
   purchasedAt: { type: 'date' },
+  contextId:   { type: 'string' },
 } as const;
 
 export const OPS_BY_TYPE = {
@@ -27,7 +28,7 @@ export const PERIOD_TOKENS = [
   'this_month', 'last_month', 'this_year',
 ] as const;
 
-const FieldName = z.enum(['amount', 'name', 'status', 'priority', 'createdAt', 'purchasedAt']);
+const FieldName = z.enum(['amount', 'name', 'status', 'priority', 'createdAt', 'purchasedAt', 'contextId']);
 
 export const AggregateGroupBy = z.enum(['month', 'year', 'priority', 'status']);
 export type AggregateGroupBy = z.infer<typeof AggregateGroupBy>;
@@ -167,6 +168,7 @@ export type Filter = NonNullable<WishlistQueryArgs['filters']>[number];
 
 export type Row = {
   id: string;
+  contextId?: string | null;
   name: string;
   amount: number;
   priority: Priority;

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
@@ -8,17 +9,38 @@ export class GeminiService {
   private readonly model: ChatGoogleGenerativeAI;
 
   constructor(private readonly config: ConfigService) {
-    const modelName = this.config.get<string>('GEMINI_MODEL', 'gemini-3.5-flash-lite');
+    const modelName = this.config.get<string>('GEMINI_MODEL');
+    if (!modelName) {
+      throw new Error('GEMINI_MODEL is required in configuration');
+    }
     const apiKey = this.config.get<string>('GEMINI_API_KEY');
+    const rawThinking = (this.config.get<string>('THINKING_LEVEL') ?? 'HIGH').toUpperCase();
+    const thinkingLevel = (rawThinking === 'LOW' || rawThinking === 'MEDIUM' || rawThinking === 'HIGH'
+      ? rawThinking
+      : 'MEDIUM') as 'LOW' | 'MEDIUM' | 'HIGH';
 
     this.model = new ChatGoogleGenerativeAI({
       model: modelName,
-      temperature: 0.2,
       apiKey,
-    });
+      thinkingConfig: { thinkingLevel },
+    } as any);
   }
 
-  getModel() {
+  getModel(temperature?: number) {
+    if (temperature !== undefined) {
+      const modelName = this.config.get<string>('GEMINI_MODEL');
+      const apiKey = this.config.get<string>('GEMINI_API_KEY');
+      const rawThinking = (this.config.get<string>('THINKING_LEVEL') ?? 'HIGH').toUpperCase();
+      const thinkingLevel = (rawThinking === 'LOW' || rawThinking === 'MEDIUM' || rawThinking === 'HIGH'
+        ? rawThinking
+        : 'MEDIUM') as 'LOW' | 'MEDIUM' | 'HIGH';
+      return new ChatGoogleGenerativeAI({
+        model: modelName,
+        temperature,
+        apiKey,
+        thinkingConfig: { thinkingLevel },
+      } as any);
+    }
     return this.model;
   }
 }

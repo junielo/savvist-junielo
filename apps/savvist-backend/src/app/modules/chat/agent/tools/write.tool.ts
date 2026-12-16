@@ -1,13 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { z } from 'zod';
 import { AccountEntriesService } from '../../../account-entries/account-entries.service';
 import { EntryRecordsService } from '../../../entry-records/entry-records.service';
 import { UsersService } from '../../../users/users.service';
 import { ExpensesService } from '../../../expenses/expenses.service';
 import { WishlistService } from '../../../wishlist/wishlist.service';
 import { ObservabilityService } from '../observability/observability.service';
-import { formatOrdinal } from './date-utils';
+import { formatOrdinal, subDays } from './date-utils';
 import { JevClient } from '../intent/classifiers/jev.client';
 import type { Expense } from '../../../expenses/schemas/expense.schema';
 import type { WishlistItem } from '../../../wishlist/schemas/wishlist.schema';
@@ -89,6 +90,24 @@ export interface UpdateWishlistParams {
 export interface SwapWishlistPriorityParams {
   item1Name: string;
   item2Name: string;
+}
+
+export const MarkExpensePaidItemSchema = z.object({
+  targetName: z.string().trim().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((v) => v ?? null),
+});
+
+export const MarkExpensePaidSchema = z.object({
+  items: z.array(MarkExpensePaidItemSchema).min(1),
+});
+
+export interface MarkExpensePaidItem {
+  targetName: string;
+  date?: string | null;
+}
+
+export interface MarkExpensePaidParams {
+  items: MarkExpensePaidItem[];
 }
 
 export function normalizeWishlistPriority(val?: string | null): string {
@@ -522,6 +541,87 @@ export class WriteTool {
     }
   }
 
+  async markExpensesPaid(userId: Types.ObjectId, params: MarkExpensePaidParams, todayStr?: string): Promise<WriteResult> {
+    const rawItems = params.items || [];
+    if (rawItems.length === 0) {
+      const error = 'No expenses specified to mark as paid.';
+      this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error });
+      return { error };
+    }
+
+    const today = todayStr || new Date().toISOString().slice(0, 10);
+    const resolvedItems: { expense: Expense; date: string }[] = [];
+
+    for (const item of rawItems) {
+      if (!item.targetName || item.targetName.trim().length === 0) {
+        const error = 'Expense name cannot be empty.';
+        this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error });
+        return { error };
+      }
+
+      const expense = await this.resolveExpense(userId, item.targetName);
+      if (!expense) {
+        const error = `Expense "${item.targetName}" not found. Please specify an existing expense.`;
+        this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error });
+        return { error };
+      }
+
+      const effectiveDate = item.date || today;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) {
+        const error = `Invalid date format "${effectiveDate}". Use YYYY-MM-DD.`;
+        this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error });
+        return { error };
+      }
+
+      if (effectiveDate > today) {
+        throw new BadRequestException('Payment date cannot be in the future');
+      }
+
+      const minDate = subDays(today, 7);
+      if (effectiveDate < minDate) {
+        throw new BadRequestException('Payment date cannot be more than 7 days in the past');
+      }
+
+      resolvedItems.push({ expense, date: effectiveDate });
+    }
+
+    try {
+      const records: unknown[] = [];
+      const lines: string[] = [];
+
+      for (const item of resolvedItems) {
+        const expenseId = (item.expense as any)._id as Types.ObjectId;
+        const marked = await this.expensesService.markAsPaid(userId, expenseId, item.date);
+        records.push(marked);
+        const formattedAmount = `₱${item.expense.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        lines.push(`- ${item.expense.name} (${formattedAmount}) on ${item.date}`);
+      }
+
+      let message: string;
+      if (resolvedItems.length === 1) {
+        const formattedAmount = `₱${resolvedItems[0].expense.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        message = `Successfully marked expense "${resolvedItems[0].expense.name}" (${formattedAmount}) as paid on ${resolvedItems[0].date}.`;
+      } else {
+        message = `Successfully marked ${resolvedItems.length} expenses as paid:\n${lines.join('\n')}`;
+      }
+
+      const result: WriteResult = {
+        success: true,
+        message,
+        records,
+        action: 'updated',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, result });
+      return result;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to mark expenses as paid', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'markExpensesPaid', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
   async resolveWishlistItem(userId: Types.ObjectId, searchName: string): Promise<WishlistItem | null> {
     if (!searchName || searchName.trim().length === 0 || !this.wishlistService) {
       return null;
@@ -639,6 +739,50 @@ export class WriteTool {
       this.logger.error('Failed to create wishlist item(s)', msg);
       const errorResult: WriteResult = { error: msg };
       this.observability?.setToolCall('write-tool', { method: 'createWishlist', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
+  async createWishlistBatch(
+    userId: Types.ObjectId,
+    params: { contextName: string; contextDescription?: string; items: CreateWishlistItem[] },
+  ): Promise<WriteResult> {
+    if (!this.wishlistService) {
+      const error = 'Wishlist service is not available.';
+      this.observability?.setToolCall('write-tool', { method: 'createWishlistBatch', userId: String(userId), params, error });
+      return { error };
+    }
+    try {
+      const res = await this.wishlistService.createBatch(userId, {
+        contextName: params.contextName,
+        contextDescription: params.contextDescription,
+        items: params.items.map((item) => ({
+          name: item.name,
+          amount: item.amount,
+          priority: normalizeWishlistPriority(item.priority),
+          description: item.description,
+        })),
+      });
+
+      const lines = res.items.map((item) => {
+        const formattedAmount = `₱${item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return `- ${item.name}: ${formattedAmount} (${item.priority} priority)`;
+      });
+      const message = `Successfully created context "${res.context.name}" and added ${res.items.length} items to your wishlist:\n${lines.join('\n')}`;
+
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: res.items,
+        action: 'created',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'createWishlistBatch', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to create wishlist batch', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'createWishlistBatch', userId: String(userId), params, error: msg });
       return errorResult;
     }
   }
@@ -880,6 +1024,108 @@ export class WriteTool {
       this.logger.error('Failed to create account entry', msg);
       const errorResult: WriteResult = { error: msg };
       this.observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
+  async deleteExpense(userId: Types.ObjectId, params: { id?: string; targetName?: string }): Promise<WriteResult> {
+    if (!params.targetName && !params.id) {
+      const error = 'No target expense specified to delete.';
+      this.observability?.setToolCall('write-tool', { method: 'deleteExpense', userId: String(userId), params, error });
+      return { error };
+    }
+
+    let targetExpense: Expense | null = null;
+    if (params.id && Types.ObjectId.isValid(params.id)) {
+      try {
+        targetExpense = await this.expensesService.findOne(userId, new Types.ObjectId(params.id));
+      } catch {
+        // Fall back
+      }
+    }
+
+    if (!targetExpense && params.targetName) {
+      targetExpense = await this.resolveExpense(userId, params.targetName);
+    }
+
+    if (!targetExpense) {
+      const error = `Expense "${params.targetName || params.id}" not found.`;
+      this.observability?.setToolCall('write-tool', { method: 'deleteExpense', userId: String(userId), params, error });
+      return { error };
+    }
+
+    const expenseId = (targetExpense as any)._id as Types.ObjectId;
+    try {
+      await this.expensesService.remove(userId, expenseId);
+      const formattedAmount = `₱${targetExpense.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const message = `Successfully deleted expense "${targetExpense.name}" (${formattedAmount}).`;
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: [targetExpense],
+        action: 'updated',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'deleteExpense', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to delete expense', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'deleteExpense', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
+  async deleteWishlist(userId: Types.ObjectId, params: { id?: string; targetName?: string }): Promise<WriteResult> {
+    if (!this.wishlistService) {
+      const error = 'Wishlist service is not available.';
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, error });
+      return { error };
+    }
+
+    if (!params.targetName && !params.id) {
+      const error = 'No target wishlist item specified to delete.';
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, error });
+      return { error };
+    }
+
+    let targetItem: WishlistItem | null = null;
+    if (params.id && Types.ObjectId.isValid(params.id)) {
+      try {
+        targetItem = await this.wishlistService.findOne(userId, new Types.ObjectId(params.id));
+      } catch {
+        // Fall back
+      }
+    }
+
+    if (!targetItem && params.targetName) {
+      targetItem = await this.resolveWishlistItem(userId, params.targetName);
+    }
+
+    if (!targetItem) {
+      const error = `Wishlist item "${params.targetName || params.id}" not found.`;
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, error });
+      return { error };
+    }
+
+    const itemId = (targetItem as any)._id as Types.ObjectId;
+    try {
+      await this.wishlistService.remove(userId, itemId);
+      const formattedAmount = `₱${targetItem.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const message = `Successfully deleted wishlist item "${targetItem.name}" (${formattedAmount}).`;
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: [targetItem],
+        action: 'updated',
+      };
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error('Failed to delete wishlist item', msg);
+      const errorResult: WriteResult = { error: msg };
+      this.observability?.setToolCall('write-tool', { method: 'deleteWishlist', userId: String(userId), params, error: msg });
       return errorResult;
     }
   }

@@ -1,41 +1,27 @@
-import { routeAfterClassify } from './agent.routers';
+import { routeAfterAgentPlan, routeAfterAgentTools } from './agent.routers';
+import { AIMessage } from '@langchain/core/messages';
 
 describe('agent.routers', () => {
-  describe('routeAfterClassify', () => {
-    it('routes to rewrite-query when isFollowUp is true for read/write/analysis intents', () => {
+  describe('routeAfterAgentPlan', () => {
+    it('routes to agent-tools when tool calls are present', () => {
       const state = {
-        intentResult: {
-          intent: 'read_expenses',
-          group: 'read',
-          isFollowUp: true,
-        },
+        messages: [new AIMessage({ content: '', tool_calls: [{ name: 'get_balances', args: {}, id: '1' }] })],
       } as any;
-
-      expect(routeAfterClassify(state)).toBe('rewrite-query');
+      expect(routeAfterAgentPlan(state)).toBe('agent-tools');
     });
 
-    it('routes directly to extract-slots when isFollowUp is false', () => {
+    it('routes to respond when no tool calls are present', () => {
       const state = {
-        intentResult: {
-          intent: 'read_expenses',
-          group: 'read',
-          isFollowUp: false,
-        },
+        messages: [new AIMessage('Hello')],
       } as any;
-
-      expect(routeAfterClassify(state)).toBe('extract-slots');
+      expect(routeAfterAgentPlan(state)).toBe('respond');
     });
+  });
 
-    it('routes non-domain intents directly to respond even if follow-up flag exists', () => {
-      const state = {
-        intentResult: {
-          intent: 'thanks',
-          group: 'non-domain',
-          isFollowUp: true,
-        },
-      } as any;
-
-      expect(routeAfterClassify(state)).toBe('respond');
+  describe('routeAfterAgentTools', () => {
+    it('routes back to agent-plan', () => {
+      const state = {} as any;
+      expect(routeAfterAgentTools(state)).toBe('agent-plan');
     });
   });
 });

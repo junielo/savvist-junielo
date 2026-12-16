@@ -1,4 +1,5 @@
 export default () => ({
+  ...process.env,
   nodeEnv: process.env['NODE_ENV'] ?? 'development',
   port: parseInt(process.env['PORT'] ?? process.env['API_PORT'] ?? '3000', 10),
   mongodb: {
@@ -19,4 +20,8 @@ export default () => ({
     pass: process.env['SMTP_PASS'],
     from: process.env['SMTP_FROM'] ?? 'Savvist <no-reply@savvist.local>',
   },
+  AGENT_MODEL: process.env['AGENT_MODEL'] ?? process.env['GEMINI_MODEL'] ?? 'gemini-3.5-flash-lite',
+  PRODUCT_SEARCH_MODEL: process.env['PRODUCT_SEARCH_MODEL'] ?? process.env['GEMINI_MODEL'] ?? 'gemini-3.5-flash-lite',
+  GEMINI_MODEL: process.env['GEMINI_MODEL'] ?? 'gemini-3.5-flash-lite',
+  JEV_MODEL: process.env['JEV_MODEL'] ?? 'jev-latest',
 });

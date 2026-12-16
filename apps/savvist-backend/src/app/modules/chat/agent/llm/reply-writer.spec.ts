@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ReplyWriter } from './reply-writer';
+import { buildAgentSystemPrompt } from './prompts/agent.prompt';
 
 describe('ReplyWriter', () => {
   let replyWriter: ReplyWriter;
@@ -94,5 +95,37 @@ describe('ReplyWriter', () => {
     expect(reply).toContain('Keychron K2');
     expect(reply).toContain('Royal Kludge RK61');
     expect(reply).toContain('Would you like me to save any of these items to your wishlist?');
+  });
+
+  it('formats wishlist reply with item emojis', async () => {
+    const wishlistData = {
+      found: true,
+      items: [
+        { name: 'ASUS TUF Gaming K3', amount: 3100, status: 'pending', priority: 'normal' },
+      ],
+      pendingTotal: 3100,
+    };
+
+    const mockInvoke = jest.fn().mockResolvedValue({
+      content: 'Here are your pending wishlist items:\n\n1. ⌨️ **ASUS TUF Gaming K3** — ₱3,100.00 (Priority: normal)\n\n**Total Pending:** ₱3,100.00 across 1 item.',
+    });
+    mockGeminiService.getModel.mockReturnValue({ invoke: mockInvoke });
+
+    const reply = await replyWriter.writeReply(
+      'read_wishlist',
+      wishlistData,
+      'show me my wishlist',
+    );
+
+    expect(reply).toContain('⌨️');
+    expect(reply).toContain('ASUS TUF Gaming K3');
+  });
+});
+
+describe('Agent Prompt', () => {
+  it('includes confirmation and deletion guardrails for write/delete operations', () => {
+    const prompt = buildAgentSystemPrompt();
+    expect(prompt).toContain('modification, update, create, or delete operation');
+    expect(prompt).toContain('Do you want me to proceed?');
   });
 });

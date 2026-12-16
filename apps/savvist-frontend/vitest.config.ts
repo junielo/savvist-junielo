@@ -1,9 +1,9 @@
-import { defineConfig } from 'vitest/config';
+const { defineConfig } = require('vitest/config');
 
-export default defineConfig({
+module.exports = defineConfig({
   test: {
     globals: true,
-    setupFiles: ['./src/test-setup.ts'],
+    setupFiles: ['./apps/savvist-frontend/src/test-setup.ts'],
     environment: 'jsdom',
   },
 });

@@ -54,106 +54,32 @@ describe('AgentService', () => {
     service = module.get<AgentService>(AgentService);
   });
 
-  describe('run with compound confirmations', () => {
-    it('chains Turn 1 (resume) and Turn 2 (follow-up) on compound confirmation', async () => {
+  describe('run when graph is paused for confirmation', () => {
+    it('resumes graph with Command resume when thread is paused', async () => {
       const graph = (service as any).graph;
       jest.spyOn(graph, 'getState').mockResolvedValue({
         next: ['confirm-first'],
         tasks: [{ interrupts: [{ pending_action: {} }] }],
       });
 
-      const invokeSpy = jest.spyOn(graph, 'invoke');
-      // Turn 1 returns write success
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Successfully updated expense "Maynilad".')],
-        writeResult: { success: true, message: 'Successfully updated expense "Maynilad".' },
+      const invokeSpy = jest.spyOn(graph, 'invoke').mockResolvedValueOnce({
+        messages: [new AIMessage('Action confirmed and executed successfully.')],
         intentResult: { intent: 'manage_expense' },
       });
-      // Turn 2 returns read results
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Here are all your recorded expenses.')],
-        intentResult: { intent: 'read_expenses' },
-      });
 
       const res = await service.run({
         userId: '6adf58efb1a87dfd54b8d3a3',
         conversationId: 'conv-123',
-        text: 'yes please and also, show me all the list of my expense',
-      });
-
-      expect(invokeSpy).toHaveBeenCalledTimes(2);
-      expect(res.reply).toBe(
-        'Successfully updated expense "Maynilad".\n\nHere are all your recorded expenses.',
-      );
-      expect(res.intent).toBe('read_expenses');
-    });
-
-    it('halts at Turn 1 when Turn 1 results in conflict or error', async () => {
-      const graph = (service as any).graph;
-      jest.spyOn(graph, 'getState').mockResolvedValue({
-        next: ['confirm-first'],
-        tasks: [{ interrupts: [{ pending_action: {} }] }],
-      });
-
-      const invokeSpy = jest.spyOn(graph, 'invoke');
-      // Turn 1 encounters conflict
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('An existing balance is already recorded.')],
-        pending_action: {
-          conflict: { existingBalance: 30000, proposedBalance: 35000 },
-        },
-        intentResult: { intent: 'manage_entry_record' },
-      });
-
-      const res = await service.run({
-        userId: '6adf58efb1a87dfd54b8d3a3',
-        conversationId: 'conv-123',
-        text: 'yes please and also, show me all the list of my expense',
+        text: 'yes please',
       });
 
       expect(invokeSpy).toHaveBeenCalledTimes(1);
-      expect(res.reply).toBe('An existing balance is already recorded.');
-      expect(res.intent).toBe('manage_entry_record');
-    });
-
-    it('drains deferred queries carried over from turn 1 along with turn 2 follow-ups in parallel', async () => {
-      const graph = (service as any).graph;
-      jest.spyOn(graph, 'getState').mockResolvedValue({
-        next: ['confirm-first'],
-        tasks: [{ interrupts: [{ pending_action: {} }] }],
-        values: {
-          queued_queries: ['display all expenses'],
-        },
-      });
-
-      mockQueryRewriter.extractSecondaryQuery.mockResolvedValueOnce('show all my wishlist as well');
-
-      const invokeSpy = jest.spyOn(graph, 'invoke');
-      // Turn 1 write
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Successfully updated expense "Meralco".')],
-        writeResult: { success: true },
-        intentResult: { intent: 'manage_expense' },
-      });
-      // Queued query 1 (expenses)
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Here are your expenses.')],
-      });
-      // Queued query 2 (wishlist)
-      invokeSpy.mockResolvedValueOnce({
-        messages: [new AIMessage('Here are your wishlist items.')],
-      });
-
-      const res = await service.run({
-        userId: '6adf58efb1a87dfd54b8d3a3',
-        conversationId: 'conv-123',
-        text: 'yes please and also, show all my wishlist as well',
-      });
-
-      expect(invokeSpy).toHaveBeenCalledTimes(3);
-      expect(res.reply).toContain('Successfully updated expense "Meralco".');
-      expect(res.reply).toContain('Here are your expenses.');
-      expect(res.reply).toContain('Here are your wishlist items.');
+      expect(invokeSpy).toHaveBeenCalledWith(
+        expect.any(Command),
+        { configurable: { thread_id: 'conv-123', userId: '6adf58efb1a87dfd54b8d3a3' } },
+      );
+      expect(res.reply).toBe('Action confirmed and executed successfully.');
+      expect(res.intent).toBe('manage_expense');
     });
   });
 
@@ -259,6 +185,114 @@ describe('AgentService', () => {
       expect(invokeSpy).toHaveBeenCalledTimes(1);
       expect(invokeSpy).not.toHaveBeenCalledWith(expect.any(Command), expect.any(Object));
       expect(res.reply).toBe('Starting fresh...');
+    });
+
+    it('does not duplicate reply content if split queries produce identical replies', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: [],
+        tasks: [],
+      });
+
+      mockQueryRewriter.splitCompoundQueries = jest
+        .fn()
+        .mockResolvedValue(['What are my pending bills?', 'Show me my pending bills']);
+
+      const invokeSpy = jest.spyOn(graph, 'invoke');
+      invokeSpy.mockResolvedValueOnce({
+        messages: [new AIMessage('Here are your pending bills: Meralco ₱4,000')],
+        intentResult: { intent: 'read_bills' },
+      });
+      invokeSpy.mockResolvedValueOnce({
+        messages: [new AIMessage('Here are your pending bills: Meralco ₱4,000')],
+        intentResult: { intent: 'read_bills' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'What are my pending bills and show me my pending bills',
+      });
+
+      expect(res.reply).toBe('Here are your pending bills: Meralco ₱4,000');
+    });
+
+    it('deduplicates response text passed to observability setResponse when graph output contains repeated sentences', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: [],
+        tasks: [],
+      });
+
+      const observeService = (service as any).observeService;
+      const setResponseSpy = jest.spyOn(observeService, 'setResponse');
+
+      const invokeSpy = jest.spyOn(graph, 'invoke').mockResolvedValueOnce({
+        messages: [new AIMessage('You have 1 upcoming expense. You have 1 upcoming expense.')],
+        intentResult: { intent: 'read_expenses' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'Do I have any expenses?',
+      });
+
+      expect(res.reply).toBe('You have 1 upcoming expense.');
+      expect(setResponseSpy).toHaveBeenCalledWith('You have 1 upcoming expense.');
+    });
+
+    it('cleans multi-paragraph duplicate responses (Entry 0 case) before returning and setting observability response', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: [],
+        tasks: [],
+      });
+
+      const observeService = (service as any).observeService;
+      const setResponseSpy = jest.spyOn(observeService, 'setResponse');
+
+      const entry0Text = 'You have a strong cash position for Christmas?You have a strong cash position for Christmas';
+      const invokeSpy = jest.spyOn(graph, 'invoke').mockResolvedValueOnce({
+        messages: [new AIMessage(entry0Text)],
+        intentResult: { intent: 'read_expenses' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'How is my cash position?',
+      });
+
+      expect(res.reply).toBe('You have a strong cash position for Christmas');
+      expect(setResponseSpy).toHaveBeenCalledWith('You have a strong cash position for Christmas');
+    });
+
+    it('cleans glued draft responses (Entry 1 case) before returning and setting observability response', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({
+        next: [],
+        tasks: [],
+      });
+
+      const observeService = (service as any).observeService;
+      const setResponseSpy = jest.spyOn(observeService, 'setResponse');
+
+      const entry1Text = 'Here is your summary.\n\nTotal: $500\n\n(Requires further savings)By December 31, review.\n\n(Requires further savings)By December 31, review.';
+      const invokeSpy = jest.spyOn(graph, 'invoke').mockResolvedValueOnce({
+        messages: [new AIMessage(entry1Text)],
+        intentResult: { intent: 'read_expenses' },
+      });
+
+      const res = await service.run({
+        userId: '6adf58efb1a87dfd54b8d3a3',
+        conversationId: 'conv-123',
+        text: 'Summarize my finances',
+      });
+
+      expect(res.reply).toContain('Here is your summary.');
+      expect(res.reply).not.toMatch(/\(Requires further savings\).*\(Requires further savings\)/);
+      expect(setResponseSpy).toHaveBeenCalledWith(res.reply);
     });
   });
 });

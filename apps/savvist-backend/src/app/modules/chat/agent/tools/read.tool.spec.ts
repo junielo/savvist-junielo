@@ -24,6 +24,7 @@ describe('ReadTool - Expenses with Due Dates', () => {
     };
     mockWishlistService = {
       findAll: jest.fn().mockResolvedValue([]),
+      findAllContexts: jest.fn().mockResolvedValue([]),
     };
     mockRecordLogsService = {
       search: jest.fn().mockResolvedValue([]),
@@ -340,6 +341,59 @@ describe('ReadTool - Expenses with Due Dates', () => {
       expect(result.latestAccountBalances).toEqual([
         { id: String(bdoId), name: 'BDO', type: 'cash', lastAmount: 40000, day: '2026-11-18' },
         { id: String(gcreditId), name: 'GCredit', type: 'credit', lastAmount: 5000, day: '2026-11-15' },
+      ]);
+    });
+  });
+
+  describe('listWishlistContexts', () => {
+    it('returns all wishlist contexts and count', async () => {
+      mockWishlistService.findAllContexts.mockResolvedValue([
+        { _id: new Types.ObjectId(), name: 'Local LLM Workspace', description: 'AI PC build' },
+        { _id: new Types.ObjectId(), name: 'Qatar Trip', description: 'Vacation budget' },
+      ]);
+
+      const result = await readTool.listWishlistContexts(userId);
+      expect(result.count).toBe(2);
+      expect(result.contexts).toHaveLength(2);
+      expect(result.contexts[0].name).toBe('Local LLM Workspace');
+    });
+
+    it('filters wishlist contexts by searchName and respects limit', async () => {
+      mockWishlistService.findAllContexts.mockResolvedValue([
+        { _id: new Types.ObjectId(), name: 'Local LLM Workspace', description: 'AI PC build' },
+        { _id: new Types.ObjectId(), name: 'Qatar Trip', description: 'Vacation budget' },
+      ]);
+
+      const result = await readTool.listWishlistContexts(userId, { searchName: 'Qatar', limit: 1 });
+      expect(result.count).toBe(1);
+      expect(result.contexts[0].name).toBe('Qatar Trip');
+    });
+  });
+
+  describe('getDailyEntryStatus', () => {
+    it('returns entered and missing accounts for target date', async () => {
+      const bdoId = new Types.ObjectId('6adf58efb1a87dfd54b8d3d1');
+      const gcreditId = new Types.ObjectId('6adf58efb1a87dfd54b8d3d9');
+
+      mockAccountEntriesService.findAll.mockResolvedValue([
+        { _id: bdoId, name: 'BDO', type: 'cash' },
+        { _id: gcreditId, name: 'GCredit', type: 'credit' },
+      ]);
+      mockEntryRecordsService.findByDate.mockResolvedValue([
+        { accountEntryId: bdoId, day: '2026-10-31', balance: 40000 },
+      ]);
+
+      const result = await readTool.getDailyEntryStatus(userId, '2026-10-31');
+
+      expect(result.day).toBe('2026-10-31');
+      expect(result.totalAccounts).toBe(2);
+      expect(result.enteredCount).toBe(1);
+      expect(result.missingCount).toBe(1);
+      expect(result.enteredAccounts).toEqual([
+        { id: String(bdoId), name: 'BDO', type: 'cash', balance: 40000 },
+      ]);
+      expect(result.missingAccounts).toEqual([
+        { id: String(gcreditId), name: 'GCredit', type: 'credit' },
       ]);
     });
   });

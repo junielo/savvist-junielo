@@ -1,0 +1,62 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { tool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { Types } from 'mongoose';
+import { WrappedServiceToolsDeps } from './types';
+
+export function getReadProfileTools(deps: WrappedServiceToolsDeps) {
+  const { readTool } = deps;
+
+  const getProfileTool = tool(
+    async (_, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await readTool.getProfile(userId);
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'get_profile',
+      description:
+        "Retrieve the user's comprehensive financial and personal profile, including display name, base salary, net monthly income, salary payday schedule (salaryDay1, salaryDay2), employment status, currency, user time zone, and localized current date (today). Useful for checking income, paydays, currency, and date context without derivation.",
+      schema: z.object({}),
+    }
+  );
+
+  const getAllowanceTool = tool(
+    async ({ date }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await readTool.getAllowance(userId, date);
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'get_allowance',
+      description:
+        "Calculate and retrieve the daily spending allowance (budget per day) for today or a specific date, computed dynamically from the user's base salary, actual cash balances, and payday schedule. Useful for determining how much money is available to spend per day.",
+      schema: z.object({
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
+          .optional()
+          .describe('Optional target date in YYYY-MM-DD format for which to calculate the allowance (defaults to today if omitted)'),
+      }),
+    }
+  );
+
+  return [
+    getProfileTool,
+    getAllowanceTool,
+  ];
+}

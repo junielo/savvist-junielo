@@ -68,6 +68,19 @@ apps/savvist-frontend/src/app/
 ├── features/                # Vertical feature modules encapsulating domain logic
 │   ├── chat/                # AI assistant chat interface feature (see docs/CHAT_ASSISTANT.md)
 │   │   ├── chat.routes.ts   # Chat feature routing module
+│   │   ├── components/      # Chat UI components
+│   │   │   ├── message-bubble/   # Markdown-aware message bubble component
+│   │   │   ├── message-composer/ # Message input and send composer
+│   │   │   ├── message-thread/   # Scrollable thread container
+│   │   │   └── sessions-panel/   # Conversation list sidebar panel
+│   │   ├── data/            # Chat mock data
+│   │   │   └── chat.mock-data.ts
+│   │   ├── models/          # Chat TypeScript models
+│   │   │   ├── chat-message.ts
+│   │   │   └── chat-session.ts
+│   │   ├── services/        # Chat HTTP services
+│   │   │   ├── conversations.service.ts
+│   │   │   └── messages.service.ts
 │   │   └── pages/           # Chat page views (chat-page)
 │   ├── dashboard/           # Financial metrics, gauges, line charts, and overview
 │   │   ├── dashboard.routes.ts# Dashboard feature routing
@@ -171,19 +184,41 @@ apps/savvist-backend/src/
         │   │   └── account-entry.entity.ts
         │   └── schemas/     # Mongoose schemas
         │       └── account-entry.schema.ts
-        ├── chat/            # AI assistant chat interface backend module
+        ├── chat/            # AI assistant chat interface backend module (see docs/CHAT_ASSISTANT.md)
         │   ├── chat.module.ts # NestJS module for chat feature
-        │   ├── agent/       # AI agent integration and processing service
-        │   │   └── agent.service.ts
+        │   ├── agent/       # LangGraph AI agent, classifiers, LLM services, analysis, and tools
+        │   │   ├── agent.module.ts
+        │   │   ├── agent.service.ts
+        │   │   ├── analysis/     # Pure financial analysis functions (safe-to-spend, cashflow, burn-rate, price-sanity)
+        │   │   ├── capabilities/ # Deterministic and semantic policy rules
+        │   │   ├── eval/         # Evaluation scenarios
+        │   │   ├── graph/        # StateGraph, state schema, routers, and 17 nodes
+        │   │   ├── intent/       # Intent taxonomy, risk tiers, Jev client/classifier
+        │   │   ├── llm/          # GeminiService, AgentModelService, extractors, rewriter, reply writer, prompts
+        │   │   ├── observability/# Per-turn execution logging
+        │   │   ├── persistence/  # MongoDB checkpointer and user context providers
+        │   │   └── tools/        # Read/write/product-search/price-lookup/research/proposal tools & registry
         │   ├── conversations/ # Conversation management
         │   │   ├── conversations.controller.ts
         │   │   ├── conversations.module.ts
-        │   │   └── conversations.service.ts
+        │   │   ├── conversations.service.ts
+        │   │   ├── dto/
+        │   │   └── schemas/
         │   └── messages/    # Chat message handling
         │       ├── messages.controller.ts
         │       ├── messages.module.ts
-        │       └── messages.service.ts
+        │       ├── messages.service.ts
+        │       ├── dto/
+        │       └── schemas/
         ├── daily-metrics/   # Daily financial metrics calculations and tracking
+        │   ├── calculations/ # Pure metric formulas (actual-cash, total-fund, health, growth, todays-allowance)
+        │   ├── dto/
+        │   │   └── compute-daily-metric.dto.ts
+        │   ├── entities/
+        │   │   └── daily-metric.entity.ts
+        │   ├── schemas/
+        │   │   └── daily-metric.schema.ts
+        │   ├── daily-metrics.controller.ts
         │   ├── daily-metrics.module.ts
         │   └── daily-metrics.service.ts
         ├── dashboard/       # Dashboard metrics and summary aggregation
@@ -193,10 +228,11 @@ apps/savvist-backend/src/
         ├── entry-records/   # Entry records management (audit logs/financial records)
         │   ├── entry-records.controller.ts
         │   ├── entry-records.module.ts
-        │   └── entry-records.service.ts
+        │   ├── entry-records.service.ts
         │   ├── dto/         # Data transfer objects
         │   │   ├── delete-balance.dto.ts
-        │   │   └── find-entry-records.dto.ts
+        │   │   ├── find-entry-records.dto.ts
+        │   │   └── update-balance.dto.ts
         │   ├── entities/    # Domain entities
         │   │   └── entry-record.entity.ts
         │   └── schemas/     # Mongoose schemas
@@ -224,25 +260,31 @@ apps/savvist-backend/src/
         │   │   └── update-user.dto.ts
         │   └── schemas/     # Mongoose schemas
         │       └── user.schema.ts
-        └── wishlist/        # Priority-ranked wishlist purchases
+        └── wishlist/        # Priority-ranked wishlist purchases and contexts
             ├── wishlist.controller.ts
             ├── wishlist.module.ts
             ├── wishlist.service.ts
+            ├── wishlist-query.ts
             ├── dto/         # Data transfer objects
             │   ├── create-wishlist.dto.ts
+            │   ├── create-wishlist-batch.dto.ts
+            │   ├── create-wishlist-context.dto.ts
             │   ├── update-wishlist.dto.ts
             │   └── update-wishlist-type.dto.ts
             ├── entities/    # Domain entities
             │   └── wishlist.entity.ts
-            └── schemas/     # Mongoose schemas
-                └── wishlist.schema.ts
+            ├── schemas/     # Mongoose schemas
+            │   ├── wishlist.schema.ts
+            │   └── wishlist-context.schema.ts
+            └── seed/        # Wishlist seeding service
+                └── wishlist-seeder.service.ts
 ```
 
 ### NestJS Backend Architectural Standards
 1. **Module-Based Encapsulation:** Each domain feature is organized into dedicated NestJS modules containing controllers, services, and Mongoose schema models.
 2. **Controller Layer:** Handles HTTP request routing, DTO validation using NestJS validation pipes, and response serialization.
 3. **Service Layer:** Encapsulates business logic, database queries (MongoDB/Mongoose), and domain calculations (e.g., computed totals, allowance, fund tracking).
-4. **Data Models / Schemas:** Mongoose schemas defining collection documents corresponding to the database architecture (`users`, `accountEntries`, `entryRecords`, `expenses`, `wishlistItems`, `recordLogs`, `dailyMetrics`, `conversations`, `messages`).
+4. **Data Models / Schemas:** Mongoose schemas defining collection documents corresponding to the database architecture (`users`, `accountEntries`, `entryRecords`, `expenses`, `wishlistItems`, `wishlistContexts`, `recordLogs`, `dailyMetrics`, `conversations`, `messages`), plus LangGraph-managed `checkpoints` and `checkpoint_writes`.
 
 ---
 

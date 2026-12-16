@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DashboardPage } from './dashboard-page';
 import { UserService } from '../../../core/services/user.service';
 import { DashboardService } from '../services/dashboard.service';
+import { ExpenseService } from '../../expenses/services/expense.service';
 
 describe('DashboardPage', () => {
   let component: DashboardPage;
@@ -21,6 +22,9 @@ describe('DashboardPage', () => {
     isLoadingPendingPayables: ReturnType<typeof signal>;
     pendingPayablesError: ReturnType<typeof signal>;
     reload: ReturnType<typeof vi.fn>;
+  };
+  let mockExpenseService: {
+    markAsPaid: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
@@ -68,11 +72,16 @@ describe('DashboardPage', () => {
       reload: vi.fn(),
     };
 
+    mockExpenseService = {
+      markAsPaid: vi.fn().mockResolvedValue({}),
+    };
+
     await TestBed.configureTestingModule({
       imports: [DashboardPage],
       providers: [
         { provide: UserService, useValue: mockUserService },
         { provide: DashboardService, useValue: mockDashboardService },
+        { provide: ExpenseService, useValue: mockExpenseService },
       ],
     }).compileComponents();
 
@@ -112,5 +121,13 @@ describe('DashboardPage', () => {
     const doneBtn = compiled.querySelector('.done-btn');
     expect(doneBtn).toBeTruthy();
     expect(doneBtn?.textContent?.trim()).toBe('Done');
+  });
+
+  it('should call expenseService.markAsPaid when Done button is clicked', async () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const doneBtn = compiled.querySelector('.done-btn') as HTMLButtonElement;
+    expect(doneBtn).toBeTruthy();
+    doneBtn.click();
+    expect(mockExpenseService.markAsPaid).toHaveBeenCalledWith('pay1');
   });
 });

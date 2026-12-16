@@ -27,6 +27,8 @@ export class MessageThread {
 
   constructor() {
     let lastFirstMsgId: string | undefined = undefined;
+    let lastMessageCount = 0;
+
     afterRenderEffect(() => {
       // Access messages() to track changes
       const currentMessages = this.messages();
@@ -37,13 +39,16 @@ export class MessageThread {
       const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
       const firstMsgId = currentMessages[0]?.id;
       const isSessionSwitch = firstMsgId !== lastFirstMsgId;
+      const hasNewItem = currentMessages.length > lastMessageCount;
 
-      if (isNearBottom || isSessionSwitch || currentMessages.length <= 1) {
+      if (isNearBottom || isSessionSwitch || hasNewItem || currentMessages.length <= 1) {
         requestAnimationFrame(() => {
           el.scrollTop = el.scrollHeight;
         });
       }
+
       lastFirstMsgId = firstMsgId;
+      lastMessageCount = currentMessages.length;
     });
   }
 

@@ -29,7 +29,7 @@ export class ObservabilityService {
   SetLLMCall(name: string, value: any): void {
     const targetKey = this.lastNodeKey || 'default';
     if (!this.nodes[targetKey] || Array.isArray(this.nodes[targetKey])) {
-      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [] };
+      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
     }
     if (!this.nodes[targetKey].llmCalls) {
       this.nodes[targetKey].llmCalls = [];
@@ -40,7 +40,7 @@ export class ObservabilityService {
   SetToolCall(name: string, value: any): void {
     const targetKey = this.lastNodeKey || 'default';
     if (!this.nodes[targetKey] || Array.isArray(this.nodes[targetKey])) {
-      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [] };
+      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
     }
     if (!this.nodes[targetKey].toolCalls) {
       this.nodes[targetKey].toolCalls = [];
@@ -51,12 +51,23 @@ export class ObservabilityService {
   SetLLMToolCall(name: string, value: any): void {
     const targetKey = this.lastNodeKey || 'default';
     if (!this.nodes[targetKey] || Array.isArray(this.nodes[targetKey])) {
-      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [] };
+      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
     }
     if (!this.nodes[targetKey].llmToolCalls) {
       this.nodes[targetKey].llmToolCalls = [];
     }
     this.nodes[targetKey].llmToolCalls.push({ name, value });
+  }
+
+  SetThought(thought: string | any): void {
+    const targetKey = this.lastNodeKey || 'default';
+    if (!this.nodes[targetKey] || Array.isArray(this.nodes[targetKey])) {
+      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
+    }
+    if (!this.nodes[targetKey].thoughts) {
+      this.nodes[targetKey].thoughts = [];
+    }
+    this.nodes[targetKey].thoughts.push(thought);
   }
 
   SetResponse(response: string): void {
@@ -128,6 +139,10 @@ export class ObservabilityService {
 
   llmToolCall(name: string, value: any): void {
     this.SetLLMToolCall(name, value);
+  }
+
+  setThought(thought: string | any): void {
+    this.SetThought(thought);
   }
 
   setResponse(response: string): void {

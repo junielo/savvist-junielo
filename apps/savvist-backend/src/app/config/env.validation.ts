@@ -49,6 +49,14 @@ class EnvironmentVariables {
   @IsNotEmpty()
   GEMINI_MODEL!: string;
 
+  @IsString()
+  @IsNotEmpty()
+  AGENT_MODEL!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  PRODUCT_SEARCH_MODEL!: string;
+
   @IsOptional()
   @IsBoolean()
   LANGSMITH_TRACING?: boolean;
