@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
 
-export function getReadMemoriesTools(deps: WrappedServiceToolsDeps) {
+export function getWrappedMemoriesTools(deps: WrappedServiceToolsDeps) {
   const { readTool } = deps;
 
   const listMemoriesTool = tool(

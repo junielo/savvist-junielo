@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
 
-export function getReadWishlistTools(deps: WrappedServiceToolsDeps) {
-  const { readTool } = deps;
+export function getWrappedWishlistTools(deps: WrappedServiceToolsDeps) {
+  const { readTool, writeTool } = deps;
 
   const listWishlistTool = tool(
     async (args, config) => {
@@ -175,10 +175,121 @@ export function getReadWishlistTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const deleteWishlistTool = tool(
+    async ({ id, targetName }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await writeTool.deleteWishlist(userId, { id, targetName });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'delete_wishlist',
+      description: 'Delete an existing wishlist item by name or ID.',
+      schema: z.object({
+        id: z.string().optional().describe('Optional ID of the wishlist item to delete'),
+        targetName: z.string().optional().describe('Name or search query of the wishlist item to delete'),
+      }).refine((v) => Boolean(v.id) || Boolean(v.targetName), {
+        message: 'Provide either id or targetName',
+      }),
+    }
+  );
+
+  const createWishlistTool = tool(
+    async ({ items, name, amount, priority, description }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await writeTool.createWishlist(userId, { items, name, amount, priority, description });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'create_wishlist',
+      description:
+        'Create one or more wishlist items directly (supports items array or single item with name, amount, priority, and description).',
+      schema: z.object({
+        items: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1),
+              amount: z.number().min(0.01),
+              priority: z.enum(['asap', 'priority', 'important', 'normal', 'peripheral']).optional(),
+              description: z.string().trim().optional(),
+            })
+          )
+          .optional()
+          .describe('Optional array of wishlist items to create in batch'),
+        name: z.string().trim().optional().describe('Name of a single wishlist item to create'),
+        amount: z.number().min(0.01).optional().describe('Amount/price of a single wishlist item'),
+        priority: z.enum(['asap', 'priority', 'important', 'normal', 'peripheral']).optional().describe('Optional priority'),
+        description: z.string().trim().optional().describe('Optional description'),
+      }).refine((v) => (v.items && v.items.length > 0) || (v.name && v.amount !== undefined), {
+        message: 'Provide either "items" array or both "name" and "amount"',
+      }),
+    }
+  );
+
+  const createWishlistBatchTool = tool(
+    async ({ contextName, contextDescription, items }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await writeTool.createWishlistBatch(userId, { contextName, contextDescription, items });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'create_wishlist_batch',
+      description:
+        'Create a new wishlist context / project (e.g. PC build, travel trip) and multiple items directly in batch.',
+      schema: z.object({
+        contextName: z.string().trim().min(1).describe('Name of the wishlist context or category (e.g. "AI Workspace PC")'),
+        contextDescription: z.string().trim().optional().describe('Optional description or notes for the wishlist context'),
+        items: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1),
+              amount: z.number().min(0.01),
+              priority: z.enum(['asap', 'priority', 'important', 'normal', 'peripheral']).optional(),
+              description: z.string().trim().optional(),
+            })
+          )
+          .min(1)
+          .describe('Array of wishlist items to be created under the context'),
+      }),
+    }
+  );
+
   return [
     listWishlistTool,
     aggregateWishlistTool,
     listWishlistContextsTool,
     getWishlistContextSummaryTool,
+    deleteWishlistTool,
+    createWishlistTool,
+    createWishlistBatchTool,
   ];
 }

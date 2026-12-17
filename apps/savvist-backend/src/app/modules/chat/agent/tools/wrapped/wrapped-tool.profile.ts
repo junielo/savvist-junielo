@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
 
-export function getReadProfileTools(deps: WrappedServiceToolsDeps) {
-  const { readTool } = deps;
+export function getWrappedProfileTools(deps: WrappedServiceToolsDeps) {
+  const { readTool, writeTool } = deps;
 
   const getProfileTool = tool(
     async (_, config) => {
@@ -55,8 +55,37 @@ export function getReadProfileTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const updateBaseSalaryTool = tool(
+    async ({ baseSalary, isUnemployed }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await writeTool.updateSalary(userId, { baseSalary, isUnemployed });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'update_base_salary',
+      description: 'Update user base salary or employment status (e.g. set monthly base salary or mark as unemployed).',
+      schema: z.object({
+        baseSalary: z.number().min(0).optional().describe('New base salary amount (>= 0)'),
+        isUnemployed: z.boolean().optional().describe('Whether the user is currently unemployed'),
+      }).refine((v) => v.baseSalary !== undefined || v.isUnemployed !== undefined, {
+        message: 'Provide either baseSalary or isUnemployed',
+      }),
+    }
+  );
+
   return [
     getProfileTool,
     getAllowanceTool,
+    updateBaseSalaryTool,
   ];
 }

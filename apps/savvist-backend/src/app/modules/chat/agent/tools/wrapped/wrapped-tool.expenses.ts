@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
 
-export function getReadExpensesTools(deps: WrappedServiceToolsDeps) {
-  const { readTool } = deps;
+export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
+  const { readTool, writeTool } = deps;
 
   const listExpensesTool = tool(
     async ({ searchName, month, dueFrom, dueTo, order, limit }, config) => {
@@ -99,9 +99,70 @@ export function getReadExpensesTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const deleteExpenseTool = tool(
+    async ({ id, targetName }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await writeTool.deleteExpense(userId, { id, targetName });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'delete_expense',
+      description: 'Delete an existing recurring expense or bill by name or ID.',
+      schema: z.object({
+        id: z.string().optional().describe('Optional ID of the expense to delete'),
+        targetName: z.string().optional().describe('Name or search query of the expense to delete'),
+      }).refine((v) => Boolean(v.id) || Boolean(v.targetName), {
+        message: 'Provide either id or targetName',
+      }),
+    }
+  );
+
+  const markExpensesPaidTool = tool(
+    async ({ items }, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      if (!writeTool) {
+        return { error: 'Write tool service is not available' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await writeTool.markExpensesPaid(userId, { items });
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'mark_expenses_paid',
+      description:
+        'Mark one or more recurring bills or expenses as paid for a given date (defaults to today). Supports batch marking with item targetName and optional payment date (YYYY-MM-DD).',
+      schema: z.object({
+        items: z.array(
+          z.object({
+            targetName: z.string().trim().min(1).describe('Name of the expense or bill to mark as paid (e.g., "Meralco", "Condo Rent")'),
+            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Optional payment date in YYYY-MM-DD format (defaults to today)'),
+          })
+        ).min(1).describe('Array of expenses to mark as paid'),
+      }),
+    }
+  );
+
   return [
     listExpensesTool,
     getExpensesTotalTool,
     getPendingPayablesTool,
+    deleteExpenseTool,
+    markExpensesPaidTool,
   ];
 }

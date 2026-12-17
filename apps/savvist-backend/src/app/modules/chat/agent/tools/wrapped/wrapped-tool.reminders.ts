@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
 
-export function getReadRemindersTools(deps: WrappedServiceToolsDeps) {
+export function getWrappedRemindersTools(deps: WrappedServiceToolsDeps) {
   const { readTool } = deps;
 
   const listRemindersTool = tool(
