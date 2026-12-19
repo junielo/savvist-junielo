@@ -8,10 +8,13 @@ import {
   listWishlistContextsHelper,
   getWishlistContextSummaryHelper,
   deleteWishlistHelper,
+  createWishlistHelper,
+  createWishlistBatchHelper,
+  updateWishlistHelper,
 } from '../helper';
 
 export function getWrappedWishlistTools(deps: WrappedServiceToolsDeps) {
-  const { wishlistService, usersService, observability } = deps;
+  const { wishlistService, usersService, jevClient, observability } = deps;
 
   const listWishlistTool = tool(
     async (args, config) => {
@@ -206,11 +209,119 @@ export function getWrappedWishlistTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const createWishlistTool = tool(
+    async (args, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await createWishlistHelper(userId, args as any, wishlistService, observability);
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'create_wishlist',
+      description:
+        'Create one or more standalone wishlist items specifying name, amount, priority, and description.',
+      schema: z.object({
+        items: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).describe('Wishlist item name'),
+              amount: z.number().positive().describe('Item price or amount'),
+              priority: z.string().optional().describe('Optional priority ("asap", "priority", "important", "normal", "peripheral")'),
+              description: z.string().optional().describe('Optional item description'),
+            })
+          )
+          .optional()
+          .describe('Array of wishlist items to create'),
+        name: z.string().trim().min(1).optional().describe('Name of single wishlist item to create'),
+        amount: z.number().positive().optional().describe('Amount of single wishlist item'),
+        priority: z.string().optional().describe('Priority of single wishlist item'),
+        description: z.string().optional().describe('Description of single wishlist item'),
+      }).refine((v) => (v.items && v.items.length > 0) || (v.name && v.amount !== undefined), {
+        message: 'Provide either "items" array or both "name" and "amount"',
+      }),
+    }
+  );
+
+  const createWishlistBatchTool = tool(
+    async (args, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await createWishlistBatchHelper(userId, args as any, wishlistService, observability);
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'create_wishlist_batch',
+      description:
+        'Create a new wishlist context/project and add a batch of wishlist items to it in a single operation.',
+      schema: z.object({
+        contextName: z.string().trim().min(1).describe('Name of the wishlist context or project'),
+        contextDescription: z.string().optional().describe('Optional description for the wishlist context'),
+        items: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).describe('Item name'),
+              amount: z.number().positive().describe('Item amount'),
+              priority: z.string().optional().describe('Optional priority'),
+              description: z.string().optional().describe('Optional description'),
+            })
+          )
+          .min(1)
+          .describe('Array of wishlist items to add to this context'),
+      }),
+    }
+  );
+
+  const updateWishlistTool = tool(
+    async (args, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await updateWishlistHelper(userId, args as any, wishlistService, jevClient, observability);
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'update_wishlist',
+      description:
+        'Update an existing wishlist item (modify name, amount, priority, status to purchased, or delete/remove).',
+      schema: z.object({
+        id: z.string().optional().describe('Optional ID of the wishlist item to update'),
+        targetName: z.string().optional().describe('Name or search query of the wishlist item to update'),
+        newName: z.string().optional().describe('Optional new name'),
+        amount: z.number().optional().describe('Optional new amount'),
+        priority: z.string().optional().describe('Optional new priority'),
+        status: z.enum(['pending', 'purchased']).optional().describe('Optional status update ("pending" or "purchased")'),
+        action: z.enum(['update', 'purchase', 'delete']).optional().describe('Optional action ("update", "purchase", "delete")'),
+      }).refine((v) => Boolean(v.id) || Boolean(v.targetName), {
+        message: 'Provide either id or targetName',
+      }),
+    }
+  );
+
   return [
     listWishlistTool,
     aggregateWishlistTool,
     listWishlistContextsTool,
     getWishlistContextSummaryTool,
     deleteWishlistTool,
+    createWishlistTool,
+    createWishlistBatchTool,
+    updateWishlistTool,
   ];
 }

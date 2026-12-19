@@ -230,4 +230,40 @@ describe('WrappedServiceTools', () => {
     );
     expect(res).toBeDefined();
   });
+
+  it('should invoke create_wishlist, create_wishlist_batch, update_wishlist, create_expense, and update_expense tools successfully', async () => {
+    const mockWishlistService = {
+      create: jest.fn().mockResolvedValue({ _id: new Types.ObjectId(), name: 'Headset', amount: 3000, priority: 'normal' }),
+      createBatch: jest.fn().mockResolvedValue({ context: { name: 'PC Build' }, items: [{ name: 'CPU', amount: 15000 }] }),
+      findAll: jest.fn().mockResolvedValue([{ _id: new Types.ObjectId(), name: 'Headset', amount: 3000, priority: 'normal' }]),
+      findOne: jest.fn().mockResolvedValue({ _id: new Types.ObjectId(), name: 'Headset', amount: 3000, priority: 'normal' }),
+      update: jest.fn().mockResolvedValue({ _id: new Types.ObjectId(), name: 'Headset Updated', amount: 3500, priority: 'normal' }),
+    } as any;
+
+    const mockExpensesService = {
+      createMany: jest.fn().mockResolvedValue([{ _id: new Types.ObjectId(), name: 'Internet', amount: 1500, dayOfMonth: 15 }]),
+      findAll: jest.fn().mockResolvedValue([{ _id: new Types.ObjectId(), name: 'Internet', amount: 1500, dayOfMonth: 15 }]),
+      findOne: jest.fn().mockResolvedValue({ _id: new Types.ObjectId(), name: 'Internet', amount: 1500, dayOfMonth: 15 }),
+      update: jest.fn().mockResolvedValue({ _id: new Types.ObjectId(), name: 'Internet', amount: 1600, dayOfMonth: 15 }),
+    } as any;
+
+    const tools = getWrappedServiceTools({
+      wishlistService: mockWishlistService,
+      expensesService: mockExpensesService,
+    } as any);
+
+    const createWishlist = tools.find((t) => t.name === 'create_wishlist')!;
+    const createWishlistBatch = tools.find((t) => t.name === 'create_wishlist_batch')!;
+    const updateWishlist = tools.find((t) => t.name === 'update_wishlist')!;
+    const createExpense = tools.find((t) => t.name === 'create_expense')!;
+    const updateExpense = tools.find((t) => t.name === 'update_expense')!;
+
+    const config = { configurable: { userId: '507f1f77bcf86cd799439011' } };
+
+    expect(await createWishlist.invoke({ items: [{ name: 'Headset', amount: 3000 }] }, config)).toBeDefined();
+    expect(await createWishlistBatch.invoke({ contextName: 'PC Build', items: [{ name: 'CPU', amount: 15000 }] }, config)).toBeDefined();
+    expect(await updateWishlist.invoke({ targetName: 'Headset', amount: 3500 }, config)).toBeDefined();
+    expect(await createExpense.invoke({ expenses: [{ name: 'Internet', amount: 1500, dayOfMonth: 15 }] }, config)).toBeDefined();
+    expect(await updateExpense.invoke({ targetName: 'Internet', amount: 1600 }, config)).toBeDefined();
+  });
 });

@@ -9,6 +9,8 @@ import {
   getPendingPayablesHelper,
   deleteExpenseHelper,
   markExpensesPaidHelper,
+  createExpenseHelper,
+  updateExpenseHelper,
 } from '../helper';
 
 export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
@@ -167,11 +169,82 @@ export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
+  const createExpenseTool = tool(
+    async (args, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await createExpenseHelper(userId, args as any, expensesService, observability);
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'create_expense',
+      description:
+        'Create one or more recurring fixed expenses or bills with name, amount, recurring day of month (1-31), and optional specific active months array (1-12).',
+      schema: z.object({
+        expenses: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).describe('Expense name'),
+              amount: z.number().positive().describe('Expense amount'),
+              dayOfMonth: z.number().int().min(1).max(31).describe('Recurring due day of month (1-31)'),
+              months: z.array(z.number().int().min(1).max(12)).optional().describe('Optional active months array (1-12)'),
+            })
+          )
+          .optional()
+          .describe('Array of expenses to create'),
+        name: z.string().trim().min(1).optional().describe('Name of single expense'),
+        amount: z.number().positive().optional().describe('Amount of single expense'),
+        dayOfMonth: z.number().int().min(1).max(31).optional().describe('Recurring due day of month (1-31)'),
+        months: z.array(z.number().int().min(1).max(12)).optional().describe('Optional active months array (1-12)'),
+      }).refine((v) => (v.expenses && v.expenses.length > 0) || (v.name && v.amount !== undefined && v.dayOfMonth !== undefined), {
+        message: 'Provide either "expenses" array or name, amount, and dayOfMonth',
+      }),
+    }
+  );
+
+  const updateExpenseTool = tool(
+    async (args, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { error: 'User ID not found in execution context' };
+      }
+      try {
+        const userId = new Types.ObjectId(userIdStr);
+        return await updateExpenseHelper(userId, args as any, expensesService, jevClient, observability);
+      } catch (err: any) {
+        return { error: err?.message ?? String(err) };
+      }
+    },
+    {
+      name: 'update_expense',
+      description:
+        'Update an existing recurring expense or bill (modify name, amount, due day of month, or active months).',
+      schema: z.object({
+        id: z.string().optional().describe('Optional ID of the expense to update'),
+        targetName: z.string().optional().describe('Name or search query of the expense to update'),
+        newName: z.string().optional().describe('Optional new expense name'),
+        amount: z.number().optional().describe('Optional new amount'),
+        dayOfMonth: z.number().int().min(1).max(31).optional().describe('Optional new recurring day of month (1-31)'),
+        months: z.array(z.number().int().min(1).max(12)).optional().describe('Optional new active months array (1-12)'),
+      }).refine((v) => Boolean(v.id) || Boolean(v.targetName), {
+        message: 'Provide either id or targetName',
+      }),
+    }
+  );
+
   return [
     listExpensesTool,
     getExpensesTotalTool,
     getPendingPayablesTool,
     deleteExpenseTool,
     markExpensesPaidTool,
+    createExpenseTool,
+    updateExpenseTool,
   ];
 }
