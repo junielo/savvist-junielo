@@ -9,18 +9,20 @@ This plan outlines the implementation details for two key chat session enhanceme
 
 ## Tasks Breakdown for Free Tier Model (Gemini-3.5-Flash-Lite)
 
-### Task 1: Backend - Auto-Name Session on First Message
+### Task 1: Backend - Auto-Name Session on First Message [Completed]
+- **Status**: Completed
 - **Goal**: Update `MessagesService` (or `ConversationsService`) so that when the first user message is sent in a conversation whose title is `'New chat'`, the conversation title is updated to the content of that first message (e.g., truncated to 50 characters).
 - **Files to Modify**:
   - `apps/savvist-backend/src/app/modules/chat/messages/messages.service.ts`
   - `apps/savvist-backend/src/app/modules/chat/messages/messages.service.spec.ts`
 - **Steps**:
-  1. Check if the conversation title is `'New chat'` during message creation/sending.
-  2. Count existing messages in the conversation or check if this is the first user message.
-  3. If it is the first user message and title is `'New chat'`, update conversation title with `message.content` (trimmed/truncated).
-  4. Update unit tests in `messages.service.spec.ts`.
+  1. Check if the conversation title is `'New chat'` during message creation/sending. [Done]
+  2. Count existing messages in the conversation or check if this is the first user message. [Done]
+  3. If it is the first user message and title is `'New chat'`, update conversation title with `message.content` (trimmed/truncated). [Done]
+  4. Update unit tests in `messages.service.spec.ts`. [Done]
 
-### Task 2: Backend - Auto-Create Session When Sending Message Without Conversation ID
+### Task 2: Backend - Auto-Create Session When Sending Message Without Conversation ID [Completed]
+- **Status**: Completed
 - **Goal**: Allow sending messages when `conversationId` is omitted or null/invalid, automatically creating a new conversation titled with the user's message content.
 - **Files to Modify**:
   - `apps/savvist-backend/src/app/modules/chat/messages/messages.controller.ts`
@@ -28,21 +30,22 @@ This plan outlines the implementation details for two key chat session enhanceme
   - `apps/savvist-backend/src/app/modules/chat/messages/dto/create-message.dto.ts` (or controller route params/body)
   - Backend unit tests (`messages.controller.spec.ts`, `messages.service.spec.ts`).
 - **Steps**:
-  1. Adjust messages endpoint (e.g. `POST /chat/messages` or allow optional `conversationId` in request body/params).
-  2. If `conversationId` is missing/null, create a new conversation using the first message content as the title.
-  3. Return the created conversation along with `userMessage` and `assistantMessage`.
+  1. Adjust messages endpoint (e.g. `POST /chat/messages` or allow optional `conversationId` in request body/params). [Done]
+  2. If `conversationId` is missing/null, create a new conversation using the first message content as the title. [Done]
+  3. Return the created conversation along with `userMessage` and `assistantMessage`. [Done]
 
-### Task 3: Frontend - Handle No Active Session & Auto-Select Newly Generated Session
+### Task 3: Frontend - Handle No Active Session & Auto-Select Newly Generated Session [Completed]
+- **Status**: Completed
 - **Goal**: Enable sending messages from the message composer when no session is selected, and handle the backend auto-created session response on the frontend.
 - **Files to Modify**:
   - `apps/savvist-frontend/src/app/features/chat/pages/chat-page.ts`
   - `apps/savvist-frontend/src/app/features/chat/services/messages.service.ts`
   - Frontend unit tests (`chat-page.spec.ts`, `messages.service.spec.ts`).
 - **Steps**:
-  1. Remove restriction `!activeId` disabling composer / blocking send in `ChatPage`.
-  2. Update `MessagesService` send method to support sending without a pre-existing `conversationId` (or returning the newly created session).
-  3. In `ChatPage.onSendMessage()`, if `activeId` is null, call the send endpoint without ID, receive the new session + messages, add the new session to `conversations` service state, set `activeId` to the new session ID, and populate `messagesBySession`.
-  4. Ensure active session title updates correctly when renamed or auto-named.
+  1. Remove restriction `!activeId` disabling composer / blocking send in `ChatPage`. [Done]
+  2. Update `MessagesService` send method to support sending without a pre-existing `conversationId` (or returning the newly created session). [Done]
+  3. In `ChatPage.onSendMessage()`, if `activeId` is null, call the send endpoint without ID, receive the new session + messages, add the new session to `conversations` service state, set `activeId` to the new session ID, and populate `messagesBySession`. [Done]
+  4. Ensure active session title updates correctly when renamed or auto-named. [Done]
 
 ### Task 4: Integration Testing & Verification
 - **Goal**: Verify end-to-end functionality, run all unit tests, linters, and type checks across backend and frontend.

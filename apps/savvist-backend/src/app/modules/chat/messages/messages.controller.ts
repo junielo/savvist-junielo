@@ -22,14 +22,14 @@ export class SendMessageDto {
 }
 
 @UseGuards(CurrentUserGuard)
-@Controller('conversations/:conversationId/messages')
+@Controller()
 export class MessagesController {
   constructor(
     @Inject(MessagesService)
     private readonly messagesService: MessagesService,
   ) {}
 
-  @Post('send')
+  @Post('conversations/:conversationId/messages/send')
   send(
     @CurrentUser() user: UserDocument,
     @Param('conversationId', ParseObjectIdPipe) conversationId: Types.ObjectId,
@@ -37,7 +37,15 @@ export class MessagesController {
     return this.messagesService.send(user._id, conversationId, dto.content);
   }
 
-  @Get()
+  @Post(['conversations/messages/send', 'chat/messages/send'])
+  sendWithoutConversation(
+    @CurrentUser() user: UserDocument,
+    @Body() dto: SendMessageDto,
+  ) {
+    return this.messagesService.send(user._id, null, dto.content);
+  }
+
+  @Get('conversations/:conversationId/messages')
   findAll(
     @CurrentUser() user: UserDocument,
     @Param('conversationId', ParseObjectIdPipe) conversationId: Types.ObjectId,
@@ -45,7 +53,7 @@ export class MessagesController {
     return this.messagesService.findAll(user._id, conversationId);
   }
 
-  @Post()
+  @Post('conversations/:conversationId/messages')
   create(
     @CurrentUser() user: UserDocument,
     @Param('conversationId', ParseObjectIdPipe) conversationId: Types.ObjectId,

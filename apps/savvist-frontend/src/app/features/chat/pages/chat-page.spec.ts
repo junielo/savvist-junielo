@@ -106,4 +106,32 @@ describe('ChatPage', () => {
     expect(mockMessagesService.send).toHaveBeenCalledWith('conv1', 'Hi');
     expect(component.isResponding()).toBe(false);
   });
+
+  it('should auto-create a session when sending a message with no active session', async () => {
+    mockMessagesService.send.mockResolvedValueOnce({
+      conversation: { id: 'convNew', title: 'Hello new chat' },
+      userMessage: { id: 'msg1', role: 'user', content: 'Hello new chat', status: 'complete' },
+      assistantMessage: { id: 'msg2', role: 'assistant', content: 'Hi there!', status: 'complete' },
+    });
+
+    component.activeId.set(null);
+    await component['onSendMessage']('Hello new chat');
+
+    expect(mockMessagesService.send).toHaveBeenCalledWith(null, 'Hello new chat');
+    expect(component.activeId()).toBe('convNew');
+    expect(component.messagesBySession()['convNew']).toBeDefined();
+    expect(component.messagesBySession()['convNew'].length).toBe(2);
+    expect(mockConversationsService.reload).toHaveBeenCalled();
+  });
+
+  it('should disable composer textarea and show appropriate placeholder when no session is active', () => {
+    mockConversationsService.conversations.set([]);
+    component.activeId.set(null);
+    fixture.detectChanges();
+
+    const textarea = fixture.nativeElement.querySelector('textarea.composer-input') as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+    expect(textarea.disabled).toBe(true);
+    expect(textarea.placeholder).toBe('Select a session to message your assistant...');
+  });
 });

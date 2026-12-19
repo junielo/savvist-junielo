@@ -40,6 +40,7 @@
     <div class="composer-container">
       <app-message-composer
         [disabled]="isComposerDisabled()"
+        [placeholder]="composerPlaceholder()"
         (send)="onSendMessage($event)"
       />
     </div>

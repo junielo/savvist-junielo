@@ -191,7 +191,7 @@ export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
           .array(
             z.object({
               name: z.string().trim().min(1).describe('Expense name'),
-              amount: z.number().positive().describe('Expense amount'),
+              amount: z.number().min(0).describe('Expense amount'),
               dayOfMonth: z.number().int().min(1).max(31).describe('Recurring due day of month (1-31)'),
               months: z.array(z.number().int().min(1).max(12)).optional().describe('Optional active months array (1-12)'),
             })
@@ -199,7 +199,7 @@ export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
           .optional()
           .describe('Array of expenses to create'),
         name: z.string().trim().min(1).optional().describe('Name of single expense'),
-        amount: z.number().positive().optional().describe('Amount of single expense'),
+        amount: z.number().min(0).optional().describe('Amount of single expense'),
         dayOfMonth: z.number().int().min(1).max(31).optional().describe('Recurring due day of month (1-31)'),
         months: z.array(z.number().int().min(1).max(12)).optional().describe('Optional active months array (1-12)'),
       }).refine((v) => (v.expenses && v.expenses.length > 0) || (v.name && v.amount !== undefined && v.dayOfMonth !== undefined), {

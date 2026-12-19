@@ -31,9 +31,15 @@ describe('MessagesService', () => {
     mockMessageModel.find = jest.fn();
     mockMessageModel.findOne = jest.fn();
 
-    mockConversationModel = {
-      findOne: jest.fn(),
-    };
+    mockConversationModel = jest.fn().mockImplementation((dto) => ({
+      ...dto,
+      _id: conversationId,
+      save: jest.fn().mockResolvedValue(true),
+      toObject: function () {
+        return { _id: conversationId, ...dto };
+      },
+    }));
+    mockConversationModel.findOne = jest.fn();
 
     mockTransactionService = {
       run: jest.fn((cb) => cb({})),
@@ -45,7 +51,7 @@ describe('MessagesService', () => {
         { provide: getModelToken(Message.name), useValue: mockMessageModel },
         { provide: getModelToken(Conversation.name), useValue: mockConversationModel },
         { provide: TransactionService, useValue: mockTransactionService },
-        { provide: AgentService, useValue: { processMessage: jest.fn() } },
+        { provide: AgentService, useValue: { run: jest.fn().mockResolvedValue({ reply: 'Hello from AI' }) } },
       ],
     }).compile();
 
@@ -91,23 +97,101 @@ describe('MessagesService', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('should create message and update conversation lastMessageAt', async () => {
+    it('should create message and update conversation lastMessageAt and title if first user message and title is New chat', async () => {
       const mockConv = {
         _id: conversationId,
         userId,
+        title: 'New chat',
         lastMessageAt: new Date(),
         save: jest.fn().mockResolvedValue(true),
       };
       mockConversationModel.findOne.mockReturnValue({
         session: jest.fn().mockResolvedValue(mockConv),
       });
+      mockMessageModel.countDocuments = jest.fn().mockReturnValue({
+        session: jest.fn().mockResolvedValue(0),
+      });
 
-      const dto = { content: 'Hello AI', role: 'user' as const };
+      const dto = { content: 'Hello AI assistant', role: 'user' as const };
       const result = await service.create(userId, conversationId, dto);
 
       expect(result).toBeDefined();
-      expect(result.content).toBe('Hello AI');
+      expect(result.content).toBe('Hello AI assistant');
+      expect(mockConv.title).toBe('Hello AI assistant');
       expect(mockConv.save).toHaveBeenCalled();
+    });
+
+    it('should create message and update lastMessageAt without changing title if not first message or not New chat', async () => {
+      const mockConv = {
+        _id: conversationId,
+        userId,
+        title: 'Existing Chat',
+        lastMessageAt: new Date(),
+        save: jest.fn().mockResolvedValue(true),
+      };
+      mockConversationModel.findOne.mockReturnValue({
+        session: jest.fn().mockResolvedValue(mockConv),
+      });
+      mockMessageModel.countDocuments = jest.fn().mockReturnValue({
+        session: jest.fn().mockResolvedValue(1),
+      });
+
+      const dto = { content: 'Follow-up message', role: 'user' as const };
+      const result = await service.create(userId, conversationId, dto);
+
+      expect(result).toBeDefined();
+      expect(mockConv.title).toBe('Existing Chat');
+      expect(mockConv.save).toHaveBeenCalled();
+    });
+  });
+
+  describe('send', () => {
+    it('should send message to existing conversation and return user and assistant messages', async () => {
+      const mockConv = {
+        _id: conversationId,
+        userId,
+        title: 'Existing Chat',
+        lastMessageAt: new Date(),
+        save: jest.fn().mockResolvedValue(true),
+      };
+      mockConversationModel.findOne.mockReturnValue({
+        session: jest.fn().mockResolvedValue(mockConv),
+      });
+      mockMessageModel.countDocuments = jest.fn().mockReturnValue({
+        session: jest.fn().mockResolvedValue(1),
+      });
+
+      const result = await service.send(userId, conversationId, 'Hello');
+      expect(result).toHaveProperty('userMessage');
+      expect(result).toHaveProperty('assistantMessage');
+      expect(result.userMessage).toBeDefined();
+      expect(result.assistantMessage).toBeDefined();
+    });
+
+    it('should auto-create conversation and send message when conversationId is null/undefined', async () => {
+      const mockConv = {
+        _id: conversationId,
+        userId,
+        title: 'New chat start',
+        lastMessageAt: new Date(),
+        save: jest.fn().mockResolvedValue(true),
+        toObject: function () {
+          return this;
+        },
+      };
+      mockConversationModel.mockImplementationOnce(() => mockConv);
+      mockConversationModel.findOne.mockReturnValue({
+        session: jest.fn().mockResolvedValue(mockConv),
+      });
+      mockMessageModel.countDocuments = jest.fn().mockReturnValue({
+        session: jest.fn().mockResolvedValue(0),
+      });
+
+      const result = await service.send(userId, null, 'New chat start');
+      expect(result).toHaveProperty('conversation');
+      expect(result).toHaveProperty('userMessage');
+      expect(result).toHaveProperty('assistantMessage');
+      expect(result.conversation).toBeDefined();
     });
   });
 

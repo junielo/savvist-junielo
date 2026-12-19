@@ -18,6 +18,7 @@ describe('MessagesController', () => {
     const mockMessagesService = {
       findAll: jest.fn(),
       create: jest.fn(),
+      send: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -53,6 +54,26 @@ describe('MessagesController', () => {
 
     const result = await controller.create(mockUser, conversationId, dto);
     expect(service.create).toHaveBeenCalledWith(userId, conversationId, dto);
+    expect(result).toBe(expected);
+  });
+
+  it('should delegate send to service', async () => {
+    const dto = { content: 'Hello AI' };
+    const expected = { userMessage: {}, assistantMessage: {} };
+    jest.spyOn(service, 'send').mockResolvedValue(expected as any);
+
+    const result = await controller.send(mockUser, conversationId, dto);
+    expect(service.send).toHaveBeenCalledWith(userId, conversationId, dto.content);
+    expect(result).toBe(expected);
+  });
+
+  it('should delegate sendWithoutConversation to service with null conversationId', async () => {
+    const dto = { content: 'New chat start' };
+    const expected = { conversation: {}, userMessage: {}, assistantMessage: {} };
+    jest.spyOn(service, 'send').mockResolvedValue(expected as any);
+
+    const result = await controller.sendWithoutConversation(mockUser, dto);
+    expect(service.send).toHaveBeenCalledWith(userId, null, dto.content);
     expect(result).toBe(expected);
   });
 });

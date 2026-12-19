@@ -32,12 +32,28 @@ export class MessagesService {
 
   async send(
     userId: Types.ObjectId,
-    conversationId: Types.ObjectId,
+    conversationId: Types.ObjectId | null | undefined,
     content: string,
-  ): Promise<{ userMessage: Message; assistantMessage: Message }> {
+  ): Promise<{ conversation?: Conversation; userMessage: Message; assistantMessage: Message }> {
+    let convId = conversationId;
+    let createdConversation: Conversation | undefined;
+
+    if (!convId) {
+      const trimmed = content.trim();
+      const title = trimmed.length > 50 ? trimmed.substring(0, 50) : trimmed;
+      const conversation = new this.conversationModel({
+        userId,
+        title: title || 'New chat',
+        lastMessageAt: new Date(),
+      });
+      await conversation.save();
+      createdConversation = conversation.toObject();
+      convId = conversation._id;
+    }
+
     // 1. Persist the user's message first (also verifies conversation ownership).
     //    Its own short transaction: nothing stays open while the agent runs.
-    const userMessage = await this.create(userId, conversationId, {
+    const userMessage = await this.create(userId, convId, {
       role: 'user',
       content,
     });
@@ -46,23 +62,27 @@ export class MessagesService {
     try {
       const { reply } = await this.agentService.run({
         userId: userId.toString(),
-        conversationId: conversationId.toString(),
+        conversationId: convId.toString(),
         text: content,
       });
-      const assistantMessage = await this.create(userId, conversationId, {
+      const assistantMessage = await this.create(userId, convId, {
         role: 'assistant',
         content: reply,
         status: 'complete',
       });
-      return { userMessage, assistantMessage };
+      return createdConversation
+        ? { conversation: createdConversation, userMessage, assistantMessage }
+        : { userMessage, assistantMessage };
     } catch {
       // The user's message stays saved. Record a failed reply so history is consistent.
-      const assistantMessage = await this.create(userId, conversationId, {
+      const assistantMessage = await this.create(userId, convId, {
         role: 'assistant',
         content: 'Sorry, something went wrong. Please try again.',
         status: 'error',
       });
-      return { userMessage, assistantMessage };
+      return createdConversation
+        ? { conversation: createdConversation, userMessage, assistantMessage }
+        : { userMessage, assistantMessage };
     }
   }
 
@@ -80,6 +100,10 @@ export class MessagesService {
         throw new NotFoundException(`Conversation with id "${conversationId}" not found`);
       }
 
+      const existingCount = await this.messageModel
+        .countDocuments({ conversationId, userId })
+        .session(session);
+
       const message = new this.messageModel({
         conversationId,
         userId,
@@ -89,6 +113,11 @@ export class MessagesService {
       });
 
       await message.save({ session });
+
+      if (dto.role === 'user' && conversation.title === 'New chat' && existingCount === 0) {
+        const trimmed = dto.content.trim();
+        conversation.title = trimmed.length > 50 ? trimmed.substring(0, 50) : trimmed;
+      }
 
       conversation.lastMessageAt = new Date();
       await conversation.save({ session });

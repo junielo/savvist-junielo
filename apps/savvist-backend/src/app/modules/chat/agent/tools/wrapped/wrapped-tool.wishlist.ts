@@ -231,7 +231,7 @@ export function getWrappedWishlistTools(deps: WrappedServiceToolsDeps) {
           .array(
             z.object({
               name: z.string().trim().min(1).describe('Wishlist item name'),
-              amount: z.number().positive().describe('Item price or amount'),
+              amount: z.number().min(0).describe('Item price or amount'),
               priority: z.string().optional().describe('Optional priority ("asap", "priority", "important", "normal", "peripheral")'),
               description: z.string().optional().describe('Optional item description'),
             })
@@ -239,7 +239,7 @@ export function getWrappedWishlistTools(deps: WrappedServiceToolsDeps) {
           .optional()
           .describe('Array of wishlist items to create'),
         name: z.string().trim().min(1).optional().describe('Name of single wishlist item to create'),
-        amount: z.number().positive().optional().describe('Amount of single wishlist item'),
+        amount: z.number().min(0).optional().describe('Amount of single wishlist item'),
         priority: z.string().optional().describe('Priority of single wishlist item'),
         description: z.string().optional().describe('Description of single wishlist item'),
       }).refine((v) => (v.items && v.items.length > 0) || (v.name && v.amount !== undefined), {
@@ -272,7 +272,7 @@ export function getWrappedWishlistTools(deps: WrappedServiceToolsDeps) {
           .array(
             z.object({
               name: z.string().trim().min(1).describe('Item name'),
-              amount: z.number().positive().describe('Item amount'),
+              amount: z.number().min(0).describe('Item amount'),
               priority: z.string().optional().describe('Optional priority'),
               description: z.string().optional().describe('Optional description'),
             })

@@ -23,6 +23,7 @@ import { MatIconModule } from '@angular/material/icon';
 })
 export class MessageComposer {
   readonly disabled = input(false);
+  readonly placeholder = input('Message your assistant ...');
   readonly send = output<string>();
 
   protected readonly text = signal('');

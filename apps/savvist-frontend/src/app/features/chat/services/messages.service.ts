@@ -2,6 +2,8 @@ import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ChatMessage } from '../models/chat-message';
+import { ChatSession } from '../models/chat-session';
+import { ConversationDto, toChatSession } from './conversations.service';
 
 export interface MessageDto {
   _id: string;
@@ -20,6 +22,7 @@ export interface CreateMessageDto {
 }
 
 export interface SendMessageResponseDto {
+  conversation?: ConversationDto;
   userMessage: MessageDto;
   assistantMessage: MessageDto;
 }
@@ -42,11 +45,19 @@ export class MessagesService {
     return raw.map(toChatMessage);
   }
 
-  async send(conversationId: string, content: string): Promise<{ userMessage: ChatMessage; assistantMessage: ChatMessage }> {
+  async send(
+    conversationId: string | null | undefined,
+    content: string,
+  ): Promise<{ conversation?: ChatSession; userMessage: ChatMessage; assistantMessage: ChatMessage }> {
+    const url = conversationId
+      ? `/api/conversations/${conversationId}/messages/send`
+      : `/api/conversations/messages/send`;
+
     const raw = await firstValueFrom(
-      this.http.post<SendMessageResponseDto>(`/api/conversations/${conversationId}/messages/send`, { content }),
+      this.http.post<SendMessageResponseDto>(url, { content }),
     );
     return {
+      conversation: raw.conversation ? toChatSession(raw.conversation) : undefined,
       userMessage: toChatMessage(raw.userMessage),
       assistantMessage: toChatMessage(raw.assistantMessage),
     };

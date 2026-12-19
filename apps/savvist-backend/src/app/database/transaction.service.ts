@@ -6,7 +6,17 @@ import { ClientSession, Connection } from 'mongoose';
 export class TransactionService {
   constructor(@InjectConnection() private readonly connection: Connection) {}
 
-  run<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
-    return this.connection.transaction(work);
+  async run<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    try {
+      return await this.connection.transaction(work);
+    } catch (error: any) {
+      if (
+        error?.message?.includes('Transaction numbers are only allowed on a replica set') ||
+        error?.message?.includes('transactions are not supported')
+      ) {
+        return await work(undefined as any);
+      }
+      throw error;
+    }
   }
 }

@@ -8,14 +8,14 @@ import { buildSlotExtractorPrompt } from './prompts/slot-extractor.prompt';
 
 export const BalanceEntrySchema = z.object({
   accountName: z.string().trim().min(1),
-  amount: z.number().positive(),
+  amount: z.number().min(0),
 });
 
 export type BalanceEntry = z.infer<typeof BalanceEntrySchema>;
 
 export const ExpenseEntrySchema = z.object({
   name: z.string().trim().min(1),
-  amount: z.number().positive(),
+  amount: z.number().min(0),
   dayOfMonth: z.number().int().min(1).max(31).nullish().transform((v) => v ?? null),
   months: z.array(z.number().int().min(1).max(12)).optional().default([]),
 });
@@ -25,7 +25,7 @@ export type ExpenseEntry = z.infer<typeof ExpenseEntrySchema>;
 export const ExpenseUpdateSchema = z.object({
   targetName: z.string().trim().min(1),
   newName: z.string().trim().min(1).nullish().transform((v) => v ?? null),
-  amount: z.number().positive().nullish().transform((v) => v ?? null),
+  amount: z.number().min(0).nullish().transform((v) => v ?? null),
   dayOfMonth: z.number().int().min(1).max(31).nullish().transform((v) => v ?? null),
   months: z
     .array(z.number().int().min(1).max(12))
@@ -37,7 +37,7 @@ export type ExpenseUpdate = z.infer<typeof ExpenseUpdateSchema>;
 
 export const WishlistEntrySchema = z.object({
   name: z.string().trim().min(1),
-  amount: z.number().positive().nullish().transform((v) => v ?? null),
+  amount: z.number().min(0).nullish().transform((v) => v ?? null),
   priority: z.string().trim().nullish().transform((v) => v ?? null),
   description: z.string().trim().nullish().transform((v) => v ?? null),
 });
@@ -47,7 +47,7 @@ export type WishlistEntry = z.infer<typeof WishlistEntrySchema>;
 export const WishlistUpdateSchema = z.object({
   targetName: z.string().trim().min(1),
   newName: z.string().trim().min(1).nullish().transform((v) => v ?? null),
-  amount: z.number().positive().nullish().transform((v) => v ?? null),
+  amount: z.number().min(0).nullish().transform((v) => v ?? null),
   priority: z.string().trim().nullish().transform((v) => v ?? null),
   status: z.enum(['pending', 'purchased']).nullish().transform((v) => v ?? null),
   action: z.enum(['update', 'purchase', 'delete']).optional().default('update'),
@@ -79,7 +79,7 @@ export const SlotSchema = z.object({
   month: z.number().int().min(1).max(12).nullish().transform((v) => v ?? null),
   limit: z.number().int().min(1).nullish().transform((v) => v ?? null),
   accountName: z.string().nullish().transform((v) => v ?? null),
-  amount: z.number().positive().nullish().transform((v) => v ?? null),
+  amount: z.number().min(0).nullish().transform((v) => v ?? null),
   baseSalary: z.number().min(0).nullish().transform((v) => v ?? null),
   isUnemployed: z.boolean().nullish().transform((v) => v ?? null),
   entries: z.array(BalanceEntrySchema).nullish().transform((v) => v ?? null),

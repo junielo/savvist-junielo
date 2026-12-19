@@ -87,6 +87,16 @@ export class ChatPage implements OnInit, OnDestroy {
     return this.isResponding() || !this.activeId();
   });
 
+  readonly composerPlaceholder = computed(() => {
+    if (!this.activeId()) {
+      return 'Select a session to message your assistant...';
+    }
+    if (this.isResponding()) {
+      return 'Assistant is responding...';
+    }
+    return 'Message your assistant ...';
+  });
+
   ngOnInit(): void {
     this.breakpointSub = this.breakpointObserver
       .observe([Breakpoints.Handset, Breakpoints.Tablet])
@@ -178,9 +188,28 @@ export class ChatPage implements OnInit, OnDestroy {
 
   protected async onSendMessage(content: string): Promise<void> {
     const activeId = this.activeId();
-    if (!activeId || this.isResponding()) return;
+    if (this.isResponding()) return;
 
     this.isResponding.set(true);
+
+    if (!activeId) {
+      try {
+        const { conversation, userMessage, assistantMessage } = await this.messagesService.send(null, content);
+        if (conversation) {
+          this.activeId.set(conversation.id);
+          this.messagesBySession.update((map) => ({
+            ...map,
+            [conversation.id]: [userMessage, assistantMessage],
+          }));
+          this.conversationsService.reload();
+        }
+      } catch {
+        // Handle error if needed
+      } finally {
+        this.isResponding.set(false);
+      }
+      return;
+    }
 
     // Optimistically append the user message so it appears immediately in the thread.
     const optimisticId = 'optimistic_' + Date.now();

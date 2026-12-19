@@ -86,6 +86,44 @@ describe('MessagesService', () => {
     expect(result.assistantMessage.content).toBe('You spent $100.');
   });
 
+  it('should send a message without conversationId (auto-create session) and return conversation, user, and assistant messages', async () => {
+    const promise = service.send(null, 'Hello new chat');
+
+    const req = httpMock.expectOne('/api/conversations/messages/send');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ content: 'Hello new chat' });
+
+    req.flush({
+      conversation: {
+        _id: 'convNew',
+        userId: 'user1',
+        title: 'Hello new chat',
+      },
+      userMessage: {
+        _id: 'msg1',
+        conversationId: 'convNew',
+        userId: 'user1',
+        role: 'user',
+        content: 'Hello new chat',
+        status: 'complete',
+      },
+      assistantMessage: {
+        _id: 'msg2',
+        conversationId: 'convNew',
+        userId: 'user1',
+        role: 'assistant',
+        content: 'Hello! How can I help?',
+        status: 'complete',
+      },
+    });
+
+    const result = await promise;
+    expect(result.conversation?.id).toBe('convNew');
+    expect(result.conversation?.title).toBe('Hello new chat');
+    expect(result.userMessage.id).toBe('msg1');
+    expect(result.assistantMessage.content).toBe('Hello! How can I help?');
+  });
+
   it('should create a manual message', async () => {
     const promise = service.create('conv1', {
       role: 'user',
