@@ -134,4 +134,16 @@ describe('ChatPage', () => {
     expect(textarea.disabled).toBe(true);
     expect(textarea.placeholder).toBe('Select a session to message your assistant...');
   });
+
+  it('should set activeId to null and disable composer when all sessions are deleted', async () => {
+    mockConversationsService.conversations.set([]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.activeId()).toBeNull();
+    const textarea = fixture.nativeElement.querySelector('textarea.composer-input') as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+    expect(textarea.disabled).toBe(true);
+    expect(textarea.placeholder).toBe('Select a session to message your assistant...');
+  });
 });

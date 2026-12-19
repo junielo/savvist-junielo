@@ -57,7 +57,13 @@ export class ChatPage implements OnInit, OnDestroy {
     effect(() => {
       const list = this.sessions();
       const current = this.activeId();
-      if (!current && list.length > 0) {
+      if (list.length === 0) {
+        if (current !== null) {
+          this.activeId.set(null);
+        }
+      } else if (!current) {
+        this.activeId.set(list[0].id);
+      } else if (!list.some((s) => s.id === current)) {
         this.activeId.set(list[0].id);
       }
     });
