@@ -51,7 +51,21 @@ export function agentToolsNodeFactory(tools: any[], observability?: Observabilit
     }
 
     function canonicalArgs(args: unknown): string {
-      return JSON.stringify(args, Object.keys((args ?? {}) as object).sort());
+      function sortKeys(value: unknown): unknown {
+        if (value === null || typeof value !== 'object') {
+          return value;
+        }
+        if (Array.isArray(value)) {
+          return value.map(sortKeys);
+        }
+        const sortedObj: Record<string, unknown> = {};
+        for (const key of Object.keys(value as object).sort()) {
+          sortedObj[key] = sortKeys((value as Record<string, unknown>)[key]);
+        }
+        return sortedObj;
+      }
+
+      return JSON.stringify(sortKeys(args));
     }
 
     const currentKey = toolCalls.map((c) => `${c.name}:${canonicalArgs(c.args)}`).sort().join('|');
