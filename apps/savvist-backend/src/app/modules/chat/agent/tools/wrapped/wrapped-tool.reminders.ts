@@ -3,9 +3,10 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
+import { listRemindersHelper } from '../helper';
 
 export function getWrappedRemindersTools(deps: WrappedServiceToolsDeps) {
-  const { readTool } = deps;
+  const { observability } = deps;
 
   const listRemindersTool = tool(
     async (args, config) => {
@@ -15,7 +16,7 @@ export function getWrappedRemindersTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.listReminders(userId, args as any);
+        return await listRemindersHelper(userId, args as any, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }

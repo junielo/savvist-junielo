@@ -1,15 +1,30 @@
-import { ReadTool } from '../read.tool';
-import { WriteTool } from '../write.tool';
+import { DashboardService } from '../../../../dashboard/dashboard.service';
+import { ExpensesService } from '../../../../expenses/expenses.service';
+import { WishlistService } from '../../../../wishlist/wishlist.service';
+import { RecordLogsService } from '../../../../record-logs/record-logs.service';
+import { UsersService } from '../../../../users/users.service';
+import { AccountEntriesService } from '../../../../account-entries/account-entries.service';
+import { EntryRecordsService } from '../../../../entry-records/entry-records.service';
+import { DailyMetricsService } from '../../../../daily-metrics/daily-metrics.service';
+import { JevClient } from '../../intent/classifiers/jev.client';
+import { ObservabilityService } from '../../observability/observability.service';
+
 import { ProductSearchService } from '../product-search.service';
 import { PriceLookupService } from '../price-lookup.service';
-import { ResearchTools } from '../research.tools';
-import { ProposalTools } from '../proposal.tools';
 
 export interface WrappedServiceToolsDeps {
-  readTool: ReadTool;
-  writeTool?: WriteTool;
+  dashboardService: DashboardService;
+  expensesService: ExpensesService;
+  wishlistService: WishlistService;
+  recordLogsService: RecordLogsService;
+  usersService: UsersService;
+  accountEntriesService: AccountEntriesService;
+  entryRecordsService: EntryRecordsService;
+  dailyMetricsService: DailyMetricsService;
+  jevClient?: JevClient;
+  observability?: ObservabilityService;
+
   productSearchService?: ProductSearchService;
   priceLookupService?: PriceLookupService;
-  researchTools?: ResearchTools;
-  proposalTools?: ProposalTools;
+  readTool?: any;
 }

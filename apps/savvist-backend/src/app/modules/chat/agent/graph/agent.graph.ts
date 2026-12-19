@@ -14,23 +14,31 @@ import { agentPlanNodeFactory } from './nodes/agent-plan.node';
 import { agentToolsNodeFactory } from './nodes/agent-tools.node';
 import { QueryRewriter } from '../llm/query-rewriter';
 import { SlotExtractor } from '../llm/slot-extractor';
-import { ReadTool } from '../tools/read.tool';
 import { ProductSearchService } from '../tools/product-search.service';
-import { WriteTool } from '../tools/write.tool';
+
 import { ReplyWriter } from '../llm/reply-writer';
 import { CapabilityCheckService } from '../capabilities/capability-check.service';
 import { ObservabilityService } from '../observability/observability.service';
 import { JevClient } from '../intent/classifiers/jev.client';
 import { AgentModelService } from '../llm/agent-model.service';
+import { DashboardService } from '../../../dashboard/dashboard.service';
+import { AccountEntriesService } from '../../../account-entries/account-entries.service';
+import { UsersService } from '../../../users/users.service';
+import { EntryRecordsService } from '../../../entry-records/entry-records.service';
+import { ExpensesService } from '../../../expenses/expenses.service';
 
 export interface AgentDeps extends ClassifyIntentDeps {
   loadContext?: LoadContextDeps;
   stateGuard?: StateGuardOptions;
   queryRewriter?: QueryRewriter;
   slotExtractor?: SlotExtractor;
-  readTool?: ReadTool;
+  dashboardService?: DashboardService;
+  accountEntriesService?: AccountEntriesService;
+  usersService?: UsersService;
+  entryRecordsService?: EntryRecordsService;
+  expensesService?: ExpensesService;
   productSearchService?: ProductSearchService;
-  writeTool?: WriteTool;
+
   replyWriter?: ReplyWriter;
   observability?: ObservabilityService;
   capabilityService?: CapabilityCheckService;
@@ -44,7 +52,18 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
   const graph = new StateGraph(AgentState)
     .addNode('load-context', loadContextNode(deps.loadContext))
     .addNode('state-guard', stateGuardNode(deps.stateGuard))
-    .addNode('respond', respondNodeFactory({ replyWriter: deps.replyWriter, observability: deps.observability, readTool: deps.readTool }))
+    .addNode(
+      'respond',
+      respondNodeFactory({
+        replyWriter: deps.replyWriter,
+        observability: deps.observability,
+        dashboardService: deps.dashboardService,
+        accountEntriesService: deps.accountEntriesService,
+        usersService: deps.usersService,
+        entryRecordsService: deps.entryRecordsService,
+        expensesService: deps.expensesService,
+      }),
+    )
     .addNode(
       'agent-plan',
       agentPlanNodeFactory({

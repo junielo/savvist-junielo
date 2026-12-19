@@ -5,8 +5,13 @@ import { AgentStateType } from '../agent.state';
 import { ASSISTANT_PROFILE as P } from '../../intent/assistant-profile';
 import { ReplyWriter } from '../../llm/reply-writer';
 import { ObservabilityService } from '../../observability/observability.service';
-import { ReadTool } from '../../tools/read.tool';
 import { cleanAgentResponse } from '../../utils/response-cleaner.util';
+import { DashboardService } from '../../../../dashboard/dashboard.service';
+import { AccountEntriesService } from '../../../../account-entries/account-entries.service';
+import { UsersService } from '../../../../users/users.service';
+import { EntryRecordsService } from '../../../../entry-records/entry-records.service';
+import { ExpensesService } from '../../../../expenses/expenses.service';
+import { getBalancesHelper, getPendingPayablesHelper } from '../../tools/helper';
 
 function textOf(msg: BaseMessage): string {
   const c = msg.content;
@@ -45,7 +50,12 @@ function smalltalk(intent: string): string {
 export interface RespondNodeOptions {
   replyWriter?: ReplyWriter;
   observability?: ObservabilityService;
-  readTool?: ReadTool;
+  readTool?: any;
+  dashboardService?: DashboardService;
+  accountEntriesService?: AccountEntriesService;
+  usersService?: UsersService;
+  entryRecordsService?: EntryRecordsService;
+  expensesService?: ExpensesService;
 }
 
 const UNCERTAINTY_REGEX = /what (should|do) i (need to |)?do|what is to do now|what should i ask|what do i do|what's next|what to do/i;
@@ -84,12 +94,16 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
     } else if (agentSteps > 0 && AIMessage.isInstance(lastMsg) && textOf(lastMsg).length > 0) {
       const cleaned = cleanAgentResponse(textOf(lastMsg));
       text = prefix ? prefix + cleaned : cleaned;
-    } else if (isUncertaintyQuery && options?.readTool && state.context?.userId) {
+    } else if (isUncertaintyQuery && (options?.readTool || (options?.dashboardService && options?.accountEntriesService && options?.usersService && options?.entryRecordsService && options?.expensesService)) && state.context?.userId) {
       const userId = new Types.ObjectId(state.context.userId);
       const today = state.context.today;
       const [balances, pendingPayables] = await Promise.all([
-        options.readTool.getBalances(userId, undefined, today).catch(() => null),
-        options.readTool.getPendingPayables(userId).catch(() => []),
+        options?.readTool
+          ? options.readTool.getBalances(userId, undefined, today).catch(() => null)
+          : getBalancesHelper(userId, undefined, today, options!.dashboardService!, options!.accountEntriesService!, options!.usersService!, options!.entryRecordsService!, options!.observability).catch(() => null),
+        options?.readTool
+          ? options.readTool.getPendingPayables(userId).catch(() => [])
+          : getPendingPayablesHelper(userId, options!.expensesService!, options!.observability).catch(() => []),
       ]);
 
       const balanceDone = (balances as any)?.dailyStatus?.allEntered ?? false;

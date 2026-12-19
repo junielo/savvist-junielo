@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 export interface ToolEnvelope<T = any> {
   ok: boolean;
   data?: T;

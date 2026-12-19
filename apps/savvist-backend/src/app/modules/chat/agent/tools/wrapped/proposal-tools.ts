@@ -1,14 +1,25 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { ProposalTools } from '../proposal.tools';
+import {
+  proposeWishlistBatchHelper,
+  proposeWishlistCreateHelper,
+  proposeWishlistUpdateHelper,
+  proposeWishlistPurchaseHelper,
+  proposeWishlistDeleteHelper,
+  proposeWishlistSwapHelper,
+  proposeReminderHelper,
+  proposeReminderUpdateHelper,
+  proposeReminderCompleteHelper,
+  proposeReminderDeleteHelper,
+  proposeMemoryHelper,
+  proposeForgetMemoryHelper,
+} from '../helper';
 import { WrappedServiceToolsDeps } from './types';
 
-export function getProposalTools(deps: WrappedServiceToolsDeps) {
-  const proposalTools = deps.proposalTools ?? new ProposalTools();
-
+export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
   const proposeWishlistBatchTool = tool(
-    async ({ contextName, items }) => proposalTools.proposeWishlistBatch(contextName, items),
+    async ({ contextName, items }) => proposeWishlistBatchHelper(contextName, items),
     {
       name: 'propose_wishlist_batch',
       description:
@@ -54,7 +65,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeWishlistUpdateTool = tool(
-    async (args) => proposalTools.proposeWishlistUpdate({ ...args, action: 'update' }),
+    async (args) => proposeWishlistUpdateHelper({ ...args, action: 'update' }),
     {
       name: 'propose_wishlist_update',
       description:
@@ -69,7 +80,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeWishlistPurchaseTool = tool(
-    async (args) => proposalTools.proposeWishlistPurchase(args),
+    async (args) => proposeWishlistPurchaseHelper(args),
     {
       name: 'propose_wishlist_purchase',
       description:
@@ -82,7 +93,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeWishlistDeleteTool = tool(
-    async (args) => proposalTools.proposeWishlistDelete(args),
+    async (args) => proposeWishlistDeleteHelper(args),
     {
       name: 'propose_wishlist_delete',
       description:
@@ -94,7 +105,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeWishlistSwapTool = tool(
-    async (args) => proposalTools.proposeWishlistSwap(args as any),
+    async (args) => proposeWishlistSwapHelper(args as any),
     {
       name: 'propose_wishlist_swap',
       description:
@@ -113,7 +124,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeReminderTool = tool(
-    async ({ message, dueAt }) => proposalTools.proposeReminder(message, dueAt),
+    async ({ message, dueAt }) => proposeReminderHelper(message, dueAt),
     {
       name: 'propose_reminder',
       description:
@@ -132,7 +143,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeMemoryTool = tool(
-    async (args) => proposalTools.proposeMemory(args as any),
+    async (args) => proposeMemoryHelper(args as any),
     {
       name: 'propose_memory',
       description:
@@ -151,7 +162,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeWishlistCreateTool = tool(
-    async (args) => proposalTools.proposeWishlistCreate(args.items),
+    async (args) => proposeWishlistCreateHelper(args.items),
     {
       name: 'propose_wishlist_create',
       description:
@@ -170,7 +181,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeForgetMemoryTool = tool(
-    async (args) => proposalTools.proposeForgetMemory(args),
+    async (args) => proposeForgetMemoryHelper(args),
     {
       name: 'propose_forget_memory',
       description:
@@ -185,7 +196,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeReminderUpdateTool = tool(
-    async (args) => proposalTools.proposeReminderUpdate(args as any),
+    async (args) => proposeReminderUpdateHelper(args as any),
     {
       name: 'propose_reminder_update',
       description:
@@ -203,7 +214,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeReminderCompleteTool = tool(
-    async (args) => proposalTools.proposeReminderComplete(args),
+    async (args) => proposeReminderCompleteHelper(args),
     {
       name: 'propose_reminder_complete',
       description:
@@ -215,7 +226,7 @@ export function getProposalTools(deps: WrappedServiceToolsDeps) {
   );
 
   const proposeReminderDeleteTool = tool(
-    async (args) => proposalTools.proposeReminderDelete(args),
+    async (args) => proposeReminderDeleteHelper(args),
     {
       name: 'propose_reminder_delete',
       description:

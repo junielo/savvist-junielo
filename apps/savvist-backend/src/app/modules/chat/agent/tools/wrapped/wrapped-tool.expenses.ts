@@ -3,9 +3,16 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
+import {
+  getExpensesHelper,
+  getExpensesTotalHelper,
+  getPendingPayablesHelper,
+  deleteExpenseHelper,
+  markExpensesPaidHelper,
+} from '../helper';
 
 export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
-  const { readTool, writeTool } = deps;
+  const { expensesService, usersService, jevClient, observability } = deps;
 
   const listExpensesTool = tool(
     async ({ searchName, month, dueFrom, dueTo, order, limit }, config) => {
@@ -15,7 +22,15 @@ export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getExpenses(userId, searchName, { month, dueFrom, dueTo, order, limit } as any);
+        return await getExpensesHelper(
+          userId,
+          searchName,
+          { month, dueFrom, dueTo, order, limit } as any,
+          expensesService,
+          usersService,
+          jevClient,
+          observability,
+        );
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -63,7 +78,7 @@ export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getExpensesTotal(userId, month ?? undefined);
+        return await getExpensesTotalHelper(userId, month ?? undefined, expensesService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -86,7 +101,7 @@ export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getPendingPayables(userId);
+        return await getPendingPayablesHelper(userId, expensesService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -105,12 +120,9 @@ export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
       }
-      if (!writeTool) {
-        return { error: 'Write tool service is not available' };
-      }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await writeTool.deleteExpense(userId, { id, targetName });
+        return await deleteExpenseHelper(userId, { id, targetName }, expensesService, jevClient, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -133,12 +145,9 @@ export function getWrappedExpensesTools(deps: WrappedServiceToolsDeps) {
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
       }
-      if (!writeTool) {
-        return { error: 'Write tool service is not available' };
-      }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await writeTool.markExpensesPaid(userId, { items });
+        return await markExpensesPaidHelper(userId, { items }, expensesService, jevClient, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }

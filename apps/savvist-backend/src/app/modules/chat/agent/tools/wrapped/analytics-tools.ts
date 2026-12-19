@@ -9,9 +9,25 @@ import { estimateBurnRate } from '../../analysis/burn-rate';
 import { spendingPattern } from '../../analysis/spending-pattern';
 import { expenseCalendar } from '../../analysis/expense-calendar';
 import { WrappedServiceToolsDeps } from './types';
+import {
+  getExpensesHelper,
+  getDailyMetricsHelper,
+  getRecordLogsHelper,
+  getBalancesHelper,
+  getProfileHelper,
+} from '../helper';
 
 export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
-  const { readTool } = deps;
+  const {
+    expensesService,
+    dailyMetricsService,
+    recordLogsService,
+    dashboardService,
+    accountEntriesService,
+    usersService,
+    entryRecordsService,
+    observability,
+  } = deps;
 
   const expenseCalendarTool = tool(
     async ({ from, to }, config) => {
@@ -21,7 +37,15 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        const expenses = await readTool.getExpenses(userId);
+        const expenses = await getExpensesHelper(
+          userId,
+          undefined,
+          undefined,
+          expensesService,
+          usersService,
+          deps.jevClient,
+          observability,
+        );
         const result = expenseCalendar({ expenses: (expenses as any).matched ?? [], from, to });
         return { ok: true, data: result };
       } catch (err: any) {
@@ -53,7 +77,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        const metrics = await readTool.getDailyMetrics(userId, days ?? 90);
+        const metrics = await getDailyMetricsHelper(userId, days ?? 90, dailyMetricsService, observability);
         const dailyRecords = (metrics as any).metrics?.map((m: any) => ({ day: m.day, spent: m.spentAmount ?? 0 })) ?? [];
         const result = estimateBurnRate({ dailyRecords });
         return { ok: true, data: result };
@@ -83,8 +107,8 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
       try {
         const userId = new Types.ObjectId(userIdStr);
         const [expenses, logs] = await Promise.all([
-          readTool.getExpenses(userId),
-          readTool.getRecordLogs(userId, { limit: days ?? 30 }),
+          getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability),
+          getRecordLogsHelper(userId, { limit: days ?? 30 }, recordLogsService, observability),
         ]);
         const result = spendingPattern({
           expenses: (expenses as any).matched ?? [],
@@ -114,8 +138,8 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
 
   async function loadSafeToSpendInputs(userId: Types.ObjectId) {
     const [balances, profile] = await Promise.all([
-      readTool.getBalances(userId).catch(() => null),
-      readTool.getProfile(userId).catch(() => null),
+      getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
+      getProfileHelper(userId, usersService, observability).catch(() => null),
     ]);
     const cash = (balances as any)?.summary?.actualCash ?? (balances as any)?.total ?? 0;
     const income = profile?.netIncome ?? profile?.baseSalary ?? 0;
@@ -136,9 +160,9 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
       try {
         const userId = new Types.ObjectId(userIdStr);
         const [balances, profile, dailyMetricsRes] = await Promise.all([
-          readTool.getBalances(userId).catch(() => null),
-          readTool.getProfile(userId).catch(() => null),
-          readTool.getDailyMetrics(userId, 84).catch(() => null),
+          getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
+          getProfileHelper(userId, usersService, observability).catch(() => null),
+          getDailyMetricsHelper(userId, 84, dailyMetricsService, observability).catch(() => null),
         ]);
         const currentCash = args.currentCash ?? (balances as any)?.summary?.actualCash;
         if (currentCash === undefined) {
@@ -236,10 +260,10 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
       try {
         const userId = new Types.ObjectId(userIdStr);
         const [balances, profile, expenses, dailyMetricsRes] = await Promise.all([
-          readTool.getBalances(userId),
-          readTool.getProfile(userId),
-          readTool.getExpenses(userId),
-          readTool.getDailyMetrics(userId, 84), // Up to 12 weeks (84 days) of history
+          getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability),
+          getProfileHelper(userId, usersService, observability),
+          getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability),
+          getDailyMetricsHelper(userId, 84, dailyMetricsService, observability), // Up to 12 weeks (84 days) of history
         ]);
         const opening = (balances as any).summary?.actualCash ?? 10000;
         const income = profile?.baseSalary ?? 30000;

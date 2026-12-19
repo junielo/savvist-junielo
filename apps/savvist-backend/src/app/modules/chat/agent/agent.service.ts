@@ -11,9 +11,8 @@ import { CHECKPOINTER } from './persistence/mongo-checkpointer.provider';
 import { QueryRewriter } from './llm/query-rewriter';
 import { SlotExtractor } from './llm/slot-extractor';
 import { AgentModelService } from './llm/agent-model.service';
-import { ReadTool } from './tools/read.tool';
 import { ProductSearchService } from './tools/product-search.service';
-import { WriteTool } from './tools/write.tool';
+
 import { ReplyWriter } from './llm/reply-writer';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { ObservabilityService } from './observability/observability.service';
@@ -21,6 +20,14 @@ import { JevClient } from './intent/classifiers/jev.client';
 import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
 import { getWrappedServiceTools } from './tools/wrapped-services.tools';
 import { cleanAgentResponse } from './utils/response-cleaner.util';
+import { DashboardService } from '../../dashboard/dashboard.service';
+import { ExpensesService } from '../../expenses/expenses.service';
+import { WishlistService } from '../../wishlist/wishlist.service';
+import { RecordLogsService } from '../../record-logs/record-logs.service';
+import { UsersService } from '../../users/users.service';
+import { AccountEntriesService } from '../../account-entries/account-entries.service';
+import { EntryRecordsService } from '../../entry-records/entry-records.service';
+import { DailyMetricsService } from '../../daily-metrics/daily-metrics.service';
 
 export interface AgentReply {
   reply: string;
@@ -39,26 +46,50 @@ export class AgentService {
     @Inject(CHECKPOINTER) checkpointer: BaseCheckpointSaver,
     queryRewriter: QueryRewriter,
     slotExtractor: SlotExtractor,
-    readTool: ReadTool,
-    writeTool: WriteTool,
     replyWriter: ReplyWriter,
     capabilityCheck: CapabilityCheckService,
     config: ConfigService,
+    private readonly dashboardService: DashboardService,
+    private readonly expensesService: ExpensesService,
+    private readonly wishlistService: WishlistService,
+    private readonly recordLogsService: RecordLogsService,
+    private readonly usersService: UsersService,
+    private readonly accountEntriesService: AccountEntriesService,
+    private readonly entryRecordsService: EntryRecordsService,
+    private readonly dailyMetricsService: DailyMetricsService,
     private readonly jevClient?: JevClient,
     @Optional() productSearchService?: ProductSearchService,
     @Optional() private readonly userContextProvider?: MongooseUserContextProvider,
     @Optional() private readonly agentModelService?: AgentModelService,
   ) {
     this.queryRewriter = queryRewriter;
-    const agentTools = getWrappedServiceTools({ readTool, writeTool, productSearchService });
+    const agentTools = getWrappedServiceTools({
+      dashboardService: this.dashboardService,
+      expensesService: this.expensesService,
+      wishlistService: this.wishlistService,
+      recordLogsService: this.recordLogsService,
+      usersService: this.usersService,
+      accountEntriesService: this.accountEntriesService,
+      entryRecordsService: this.entryRecordsService,
+      dailyMetricsService: this.dailyMetricsService,
+      jevClient: this.jevClient,
+      observability: this.observeService,
+      productSearchService,
+    });
     this.graph = buildGraph(
       {
         classifier,
         queryRewriter,
         slotExtractor,
-        readTool,
+        dashboardService: this.dashboardService,
+        expensesService: this.expensesService,
+        wishlistService: this.wishlistService,
+        recordLogsService: this.recordLogsService,
+        usersService: this.usersService,
+        accountEntriesService: this.accountEntriesService,
+        entryRecordsService: this.entryRecordsService,
+        dailyMetricsService: this.dailyMetricsService,
         productSearchService,
-        writeTool,
         replyWriter,
         capabilityService: capabilityCheck,
         observability: this.observeService,

@@ -7,13 +7,20 @@ import { CHECKPOINTER } from './persistence/mongo-checkpointer.provider';
 import { ConfigService } from '@nestjs/config';
 import { SlotExtractor } from './llm/slot-extractor';
 import { QueryRewriter } from './llm/query-rewriter';
-import { ReadTool } from './tools/read.tool';
+
 import { ProductSearchService } from './tools/product-search.service';
-import { WriteTool } from './tools/write.tool';
 import { ReplyWriter } from './llm/reply-writer';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { ObservabilityService } from './observability/observability.service';
 import { JevClient } from './intent/classifiers/jev.client';
+import { DashboardService } from '../../dashboard/dashboard.service';
+import { ExpensesService } from '../../expenses/expenses.service';
+import { WishlistService } from '../../wishlist/wishlist.service';
+import { RecordLogsService } from '../../record-logs/record-logs.service';
+import { UsersService } from '../../users/users.service';
+import { AccountEntriesService } from '../../account-entries/account-entries.service';
+import { EntryRecordsService } from '../../entry-records/entry-records.service';
+import { DailyMetricsService } from '../../daily-metrics/daily-metrics.service';
 
 describe('AgentService', () => {
   let service: AgentService;
@@ -41,8 +48,15 @@ describe('AgentService', () => {
         { provide: ConfigService, useValue: { get: jest.fn() } },
         { provide: QueryRewriter, useValue: mockQueryRewriter },
         { provide: SlotExtractor, useValue: { extract: jest.fn() } },
-        { provide: ReadTool, useValue: { getBalances: jest.fn() } },
-        { provide: WriteTool, useValue: { updateBalance: jest.fn() } },
+        { provide: DashboardService, useValue: { getSummary: jest.fn() } },
+        { provide: ExpensesService, useValue: { findAll: jest.fn() } },
+        { provide: WishlistService, useValue: { query: jest.fn() } },
+        { provide: RecordLogsService, useValue: { findAll: jest.fn() } },
+        { provide: UsersService, useValue: { findById: jest.fn() } },
+        { provide: AccountEntriesService, useValue: { findAll: jest.fn() } },
+        { provide: EntryRecordsService, useValue: { findByDate: jest.fn() } },
+        { provide: DailyMetricsService, useValue: { getTrend: jest.fn() } },
+
         { provide: ReplyWriter, useValue: { writeReply: jest.fn() } },
         { provide: CapabilityCheckService, useValue: { check: jest.fn().mockResolvedValue({ blocked: false, invalid: false }) } },
         { provide: JevClient, useValue: mockJevClient },

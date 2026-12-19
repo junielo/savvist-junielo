@@ -3,9 +3,10 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
+import { getDailyMetricsHelper } from '../helper';
 
 export function getWrappedMetricsTools(deps: WrappedServiceToolsDeps) {
-  const { readTool } = deps;
+  const { dailyMetricsService, observability } = deps;
 
   const getDailyMetricsTool = tool(
     async ({ limit }, config) => {
@@ -15,7 +16,7 @@ export function getWrappedMetricsTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getDailyMetrics(userId, limit ?? 30);
+        return await getDailyMetricsHelper(userId, limit ?? 30, dailyMetricsService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }

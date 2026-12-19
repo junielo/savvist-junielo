@@ -343,7 +343,7 @@ export function expandExpenseOccurrences(
   return occurrences.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export function computeDayFacts(day: string, timeZone: string): { dayOfWeek: string; nthWeek: number } {
+export function computeDayFacts(day: string): { dayOfWeek: string; nthWeek: number } {
   const [y, m, d] = day.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   const daysOfWeek = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];

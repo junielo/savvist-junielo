@@ -3,9 +3,20 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
+import {
+  getBalancesHelper,
+  getDailyEntryStatusHelper,
+  listAccountsHelper,
+  getAccountBalanceHistoryHelper,
+  getDailyDeltasHelper,
+  getFinancialHealthBreakdownHelper,
+  updateBalanceHelper,
+  createAccountEntryHelper,
+  createAccountEntryBatchHelper,
+} from '../helper';
 
 export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
-  const { readTool, writeTool } = deps;
+  const { dashboardService, accountEntriesService, usersService, entryRecordsService, expensesService, observability } = deps;
 
   const getBalancesTool = tool(
     async ({ accountName, date }, config) => {
@@ -15,7 +26,16 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        const res = (await readTool.getBalances(userId, accountName ?? undefined, date ?? undefined)) as any;
+        const res = (await getBalancesHelper(
+          userId,
+          accountName ?? undefined,
+          date ?? undefined,
+          dashboardService,
+          accountEntriesService,
+          usersService,
+          entryRecordsService,
+          observability,
+        )) as any;
         if (!res) return res;
         return {
           summary: res.summary,
@@ -55,7 +75,14 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getDailyEntryStatus(userId, date ?? undefined);
+        return await getDailyEntryStatusHelper(
+          userId,
+          date ?? undefined,
+          accountEntriesService,
+          usersService,
+          entryRecordsService,
+          observability,
+        );
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -82,7 +109,7 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.listAccounts(userId, includeArchived ?? false);
+        return await listAccountsHelper(userId, includeArchived ?? false, accountEntriesService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -105,7 +132,13 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getAccountBalanceHistory(userId, { from, to, accountName: accountName ?? undefined, includeArchived: includeArchived ?? false });
+        return await getAccountBalanceHistoryHelper(
+          userId,
+          { from, to, accountName: accountName ?? undefined, includeArchived: includeArchived ?? false },
+          accountEntriesService,
+          entryRecordsService,
+          observability,
+        );
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -131,7 +164,7 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getDailyDeltas(userId, from, to);
+        return await getDailyDeltasHelper(userId, from, to, accountEntriesService, entryRecordsService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -155,7 +188,15 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getFinancialHealthBreakdown(userId);
+        return await getFinancialHealthBreakdownHelper(
+          userId,
+          dashboardService,
+          accountEntriesService,
+          usersService,
+          entryRecordsService,
+          expensesService,
+          observability,
+        );
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -174,18 +215,21 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
       }
-      if (!writeTool) {
-        return { error: 'Write tool service is not available' };
-      }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await writeTool.updateBalance(userId, {
-          accountName,
-          amount,
-          entries,
-          date,
-          confirmedReplace,
-        });
+        return await updateBalanceHelper(
+          userId,
+          {
+            accountName,
+            amount,
+            entries,
+            date,
+            confirmedReplace,
+          },
+          accountEntriesService,
+          entryRecordsService,
+          observability,
+        );
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -222,12 +266,9 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
       }
-      if (!writeTool) {
-        return { error: 'Write tool service is not available' };
-      }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await writeTool.createAccountEntry(userId, { name, type, sortOrder });
+        return await createAccountEntryHelper(userId, { name, type, sortOrder }, accountEntriesService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -250,12 +291,9 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
       }
-      if (!writeTool) {
-        return { error: 'Write tool service is not available' };
-      }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await writeTool.createAccountEntryBatch(userId, { entries, name, type, sortOrder });
+        return await createAccountEntryBatchHelper(userId, { entries, name, type, sortOrder }, accountEntriesService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }

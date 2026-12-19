@@ -3,9 +3,10 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
+import { getRecordLogsHelper } from '../helper';
 
 export function getWrappedLogsTools(deps: WrappedServiceToolsDeps) {
-  const { readTool } = deps;
+  const { recordLogsService, observability } = deps;
 
   const getRecordLogsTool = tool(
     async ({ search, limit }, config) => {
@@ -15,7 +16,7 @@ export function getWrappedLogsTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getRecordLogs(userId, { search, limit });
+        return await getRecordLogsHelper(userId, { search, limit }, recordLogsService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }

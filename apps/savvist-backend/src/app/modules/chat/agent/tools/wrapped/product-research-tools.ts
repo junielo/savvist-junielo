@@ -5,11 +5,11 @@ import { Types } from 'mongoose';
 import { PriceLookupService } from '../price-lookup.service';
 import { normalizeDate, getPaydays } from '../date-utils';
 import { WrappedServiceToolsDeps } from './types';
+import { getProfileHelper, webSearchHelper, webFetchHelper, fxRateHelper, checkBuildCompletenessHelper } from '../helper';
 
 export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
-  const { productSearchService, researchTools } = deps;
+  const { productSearchService, usersService, observability } = deps;
   const priceLookupService = deps.priceLookupService ?? (productSearchService ? new PriceLookupService(productSearchService) : ({} as any));
-  const activeResearchTools = researchTools ?? ({} as any);
 
   const findProductsTool = tool(
     async ({ query, maxPrice, count, region }) => {
@@ -87,7 +87,7 @@ export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
       let today = new Date().toISOString().split('T')[0];
       if (userIdStr) {
         try {
-          const profile = await deps.readTool.getProfile(new Types.ObjectId(userIdStr));
+          const profile = await getProfileHelper(new Types.ObjectId(userIdStr), usersService, observability);
           if (profile?.today) today = profile.today;
         } catch { /* empty */ }
       }
@@ -117,7 +117,7 @@ export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
       let salaryDays = [15, 30];
       if (userIdStr) {
         try {
-          const profile = await deps.readTool.getProfile(new Types.ObjectId(userIdStr));
+          const profile = await getProfileHelper(new Types.ObjectId(userIdStr), usersService, observability);
           const days = [profile?.salaryDay1, profile?.salaryDay2].filter((d): d is number => typeof d === 'number');
           if (days.length > 0) salaryDays = days;
         } catch { /* empty */ }
@@ -147,7 +147,7 @@ export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
   );
 
   const webSearchTool = tool(
-    async ({ query }) => await activeResearchTools.webSearch(query),
+    async ({ query }) => await webSearchHelper(query),
     {
       name: 'web_search',
       description:
@@ -163,7 +163,7 @@ export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
   );
 
   const webFetchTool = tool(
-    async ({ url }) => await activeResearchTools.webFetch(url),
+    async ({ url }) => await webFetchHelper(url),
     {
       name: 'web_fetch',
       description:
@@ -179,7 +179,7 @@ export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
   );
 
   const fxRateTool = tool(
-    async ({ from, to }) => await activeResearchTools.fxRate(from, to),
+    async ({ from, to }) => await fxRateHelper(from, to),
     {
       name: 'fx_rate',
       description:
@@ -200,7 +200,7 @@ export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
   );
 
   const checkBuildCompletenessTool = tool(
-    async ({ items, goal }) => await activeResearchTools.checkBuildCompleteness(items ?? [], goal),
+    async ({ items, goal }) => await checkBuildCompletenessHelper(items ?? [], goal),
     {
       name: 'check_build_completeness',
       description:

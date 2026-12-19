@@ -9,9 +9,8 @@ import { GeminiService } from './llm/gemini.service';
 import { QueryRewriter } from './llm/query-rewriter';
 import { SlotExtractor } from './llm/slot-extractor';
 import { ReplyWriter } from './llm/reply-writer';
-import { ReadTool } from './tools/read.tool';
 import { ProductSearchService } from './tools/product-search.service';
-import { WriteTool } from './tools/write.tool';
+
 import { AgentModelService } from './llm/agent-model.service';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { DashboardModule } from '../../dashboard/dashboard.module';
@@ -73,9 +72,8 @@ import { MongooseUserContextProvider } from './persistence/mongoose-user-context
     QueryRewriter,
     SlotExtractor,
     ReplyWriter,
-    ReadTool,
     ProductSearchService,
-    WriteTool,
+
     MongooseUserContextProvider,
 
     // 4. The main agent service

@@ -3,9 +3,14 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
+import {
+  getProfileHelper,
+  getAllowanceHelper,
+  updateSalaryHelper,
+} from '../helper';
 
 export function getWrappedProfileTools(deps: WrappedServiceToolsDeps) {
-  const { readTool, writeTool } = deps;
+  const { usersService, dailyMetricsService, observability } = deps;
 
   const getProfileTool = tool(
     async (_, config) => {
@@ -15,7 +20,7 @@ export function getWrappedProfileTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getProfile(userId);
+        return await getProfileHelper(userId, usersService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -36,7 +41,7 @@ export function getWrappedProfileTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await readTool.getAllowance(userId, date);
+        return await getAllowanceHelper(userId, date, dailyMetricsService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -61,12 +66,9 @@ export function getWrappedProfileTools(deps: WrappedServiceToolsDeps) {
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
       }
-      if (!writeTool) {
-        return { error: 'Write tool service is not available' };
-      }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await writeTool.updateSalary(userId, { baseSalary, isUnemployed });
+        return await updateSalaryHelper(userId, { baseSalary, isUnemployed }, usersService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
