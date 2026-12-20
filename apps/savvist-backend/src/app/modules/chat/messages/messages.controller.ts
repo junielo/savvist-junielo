@@ -5,9 +5,11 @@ import {
   Inject,
   Param,
   Post,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
+import type { Response } from 'express';
 import { CurrentUser } from '../../../common/current-user/current-user.decorator';
 import { CurrentUserGuard } from '../../../common/current-user/current-user.guard';
 import { ParseObjectIdPipe } from '../../../common/pipes/parse-object-id.pipe';
@@ -37,12 +39,46 @@ export class MessagesController {
     return this.messagesService.send(user._id, conversationId, dto.content);
   }
 
+  @Post('conversations/:conversationId/messages/send/stream')
+  async sendStream(
+    @CurrentUser() user: UserDocument,
+    @Param('conversationId', ParseObjectIdPipe) conversationId: Types.ObjectId,
+    @Body() dto: SendMessageDto,
+    @Res() res: Response,
+  ) {
+    await this.handleStream(user._id, conversationId, dto.content, res);
+  }
+
   @Post(['conversations/messages/send', 'chat/messages/send'])
   sendWithoutConversation(
     @CurrentUser() user: UserDocument,
     @Body() dto: SendMessageDto,
   ) {
     return this.messagesService.send(user._id, null, dto.content);
+  }
+
+  @Post(['conversations/messages/send/stream', 'chat/messages/send/stream'])
+  async sendStreamWithoutConversation(
+    @CurrentUser() user: UserDocument,
+    @Body() dto: SendMessageDto,
+    @Res() res: Response,
+  ) {
+    await this.handleStream(user._id, null, dto.content, res);
+  }
+
+  private async handleStream(
+    userId: Types.ObjectId,
+    conversationId: Types.ObjectId | null,
+    content: string,
+    res: Response,
+  ): Promise<void> {
+    let aborted = false;
+    if (res && typeof res.on === 'function') {
+      res.on('close', () => {
+        aborted = true;
+      });
+    }
+    await this.messagesService.sendStream(userId, conversationId, content, res, () => aborted);
   }
 
   @Get('conversations/:conversationId/messages')

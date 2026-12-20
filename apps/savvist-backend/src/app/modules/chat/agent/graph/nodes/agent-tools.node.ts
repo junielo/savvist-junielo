@@ -5,6 +5,8 @@ import { AIMessage, ToolMessage } from '@langchain/core/messages';
 import { Logger } from '@nestjs/common';
 import { ObservabilityService } from '../../observability/observability.service';
 
+import { translateToolName } from '../../observability/tool-name-translator';
+
 const logger = new Logger('AgentToolsNode');
 const MAX_WEB_CALLS = 6;
 
@@ -25,14 +27,13 @@ export function agentToolsNodeFactory(tools: any[], observability?: Observabilit
 
     for (const c of toolCalls) {
       observability?.setToolCall(c.name, c.args);
-      observability?.setThought(`Executing tool call: ${c.name} with args ${JSON.stringify(c.args)}`);
+      observability?.setThought(translateToolName(c.name));
     }
 
     // Intercept propose_* calls
     const proposalCall = toolCalls.find((c: any) => c.name.startsWith('propose_'));
     if (proposalCall) {
       logger.log(`Proposal tool call intercepted: ${proposalCall.name}`);
-      observability?.setThought(`Proposal tool call intercepted: ${proposalCall.name}`);
       const intentName = proposalCall.name.replace('propose_', '');
       const toolMessages = toolCalls.map(
         (c: any) =>
@@ -73,7 +74,7 @@ export function agentToolsNodeFactory(tools: any[], observability?: Observabilit
 
     if (recentKeys.includes(currentKey)) {
       logger.warn(`Repeated tool call detected: ${currentKey}. Stopping agent loop.`);
-      observability?.setThought(`Repeated tool call detected: ${currentKey}. Stopping agent loop.`);
+      observability?.setThought('Stopping repeated tool action');
       return {
         agentStop: 'repeat_tool',
         messages: toolCalls.map(
@@ -95,7 +96,7 @@ export function agentToolsNodeFactory(tools: any[], observability?: Observabilit
 
     if (isWebTool && currentWebCalls > MAX_WEB_CALLS) {
       logger.warn(`Max web calls (${MAX_WEB_CALLS}) exceeded. Stopping agent loop.`);
-      observability?.setThought(`Max web calls (${MAX_WEB_CALLS}) exceeded. Stopping agent loop.`);
+      observability?.setThought('Reached web lookup limit, finalizing response');
       return {
         agentStop: 'max_web_calls',
         agentWebCalls: currentWebCalls,

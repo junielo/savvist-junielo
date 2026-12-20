@@ -1,16 +1,28 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { vi } from 'vitest';
+import { AuthService } from '../../../core/services/auth.service';
 import { MessagesService } from './messages.service';
 
 describe('MessagesService', () => {
   let service: MessagesService;
   let httpMock: HttpTestingController;
+  let mockAuthService: {
+    token: ReturnType<typeof vi.fn>;
+    logout: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
+    mockAuthService = {
+      token: vi.fn().mockReturnValue('test-jwt-token'),
+      logout: vi.fn(),
+    };
+
     TestBed.configureTestingModule({
       providers: [
         MessagesService,
+        { provide: AuthService, useValue: mockAuthService },
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -22,6 +34,7 @@ describe('MessagesService', () => {
 
   afterEach(() => {
     httpMock.verify();
+    vi.restoreAllMocks();
   });
 
   it('should be created', () => {
@@ -155,5 +168,56 @@ describe('MessagesService', () => {
       content: 'Test message',
       status: 'complete',
     });
+  });
+
+  it('should parse chunk-split SSE events and CRLF lines in sendStream', async () => {
+    const encoder = new TextEncoder();
+    const chunks = [
+      'event: meta\r\n',
+      'data: {"userMessage":{"_id":"m1"}}\r\n\r\nevent: reas',
+      'oning\ndata: {"label":"Checking account balances"}\n\n',
+      'event: complete\ndata: {"assistantMessage":{"_id":"m2"}}',
+    ];
+    let index = 0;
+    const mockBody = new ReadableStream({
+      pull(controller) {
+        if (index < chunks.length) {
+          controller.enqueue(encoder.encode(chunks[index++]));
+        } else {
+          controller.close();
+        }
+      },
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(mockBody, { status: 200 }),
+    );
+
+    const events: { type: string; data: Record<string, unknown> }[] = [];
+    await service.sendStream('conv1', 'Balance?', (ev) => events.push(ev));
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/conversations/conv1/messages/send/stream',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer test-jwt-token',
+        }),
+      }),
+    );
+    expect(events).toEqual([
+      { type: 'meta', data: { userMessage: { _id: 'm1' } } },
+      { type: 'reasoning', data: { label: 'Checking account balances' } },
+      { type: 'complete', data: { assistantMessage: { _id: 'm2' } } },
+    ]);
+  });
+
+  it('should log out and throw Unauthorized when sendStream receives 401', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(null, { status: 401, statusText: 'Unauthorized' }),
+    );
+
+    await expect(service.sendStream(null, 'Hi', vi.fn())).rejects.toThrow('Unauthorized');
+    expect(mockAuthService.logout).toHaveBeenCalledWith({ navigate: true });
   });
 });

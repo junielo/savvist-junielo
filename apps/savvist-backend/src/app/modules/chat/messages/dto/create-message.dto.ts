@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsArray, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class CreateMessageDto {
   @IsString()
@@ -17,4 +17,9 @@ export class CreateMessageDto {
   @IsOptional()
   @IsEnum(['complete', 'streaming', 'error'])
   status?: 'complete' | 'streaming' | 'error';
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  reasoningSteps?: string[];
 }

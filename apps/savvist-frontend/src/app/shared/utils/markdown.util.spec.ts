@@ -11,10 +11,31 @@ describe('renderMarkdown', () => {
 
     const html = renderMarkdown(md);
 
+    expect(html).toContain('<div class="table-scroll">');
+    expect(html).not.toContain('table-scroll--tall');
     expect(html).toContain('<table>');
     expect(html).toContain('<th align="right">Price</th>');
     expect(html).toContain('<td align="right">25000</td>');
     expect(html).toContain('<td align="right">12000</td>');
+  });
+
+  it('adds table-scroll--tall when a table has more than 15 data rows', () => {
+    const rows = Array.from({ length: 16 }, (_, i) => `| Item ${i + 1} | ${i + 1} |`).join('\n');
+    const md = `| Item | Qty |\n|---|---:|\n${rows}`;
+
+    const html = renderMarkdown(md);
+
+    expect(html).toContain('<div class="table-scroll table-scroll--tall">');
+  });
+
+  it('does not add table-scroll--tall when a table has exactly 15 data rows', () => {
+    const rows = Array.from({ length: 15 }, (_, i) => `| Item ${i + 1} | ${i + 1} |`).join('\n');
+    const md = `| Item | Qty |\n|---|---:|\n${rows}`;
+
+    const html = renderMarkdown(md);
+
+    expect(html).toContain('<div class="table-scroll">');
+    expect(html).not.toContain('table-scroll--tall');
   });
 
   it('renders unordered list items from dash lines', () => {

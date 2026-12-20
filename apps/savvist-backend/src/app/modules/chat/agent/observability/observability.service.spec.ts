@@ -67,4 +67,54 @@ describe('ObservabilityService', () => {
       'Analyzing vacation dates and budget requirements'
     ]);
   });
+
+  it('should isolate concurrent runs using AsyncLocalStorage (runWithContext)', async () => {
+    const eventsRun1: any[] = [];
+    const eventsRun2: any[] = [];
+
+    const promise1 = service.runWithContext(
+      { userMessage: 'Run 1', nodes: {}, lastNodeKey: null, listener: (e) => eventsRun1.push(e) },
+      async () => {
+        service.setExecutedNode('node-1');
+        service.setThought('Thought in run 1');
+        return 'Result 1';
+      }
+    );
+
+    const promise2 = service.runWithContext(
+      { userMessage: 'Run 2', nodes: {}, lastNodeKey: null, listener: (e) => eventsRun2.push(e) },
+      async () => {
+        service.setExecutedNode('node-2');
+        service.setThought('Thought in run 2');
+        return 'Result 2';
+      }
+    );
+
+    await Promise.all([promise1, promise2]);
+
+    expect(eventsRun1).toEqual([{ type: 'thought', label: 'Thought in run 1', timestamp: expect.any(String) }]);
+    expect(eventsRun2).toEqual([{ type: 'thought', label: 'Thought in run 2', timestamp: expect.any(String) }]);
+  });
+
+  it('should preserve chronological order, deduplicate, and exclude Thinking ... placeholders from reasoning steps', () => {
+    service.runWithContext(
+      { userMessage: 'Check finances', nodes: {}, lastNodeKey: null, orderedThoughts: [] },
+      () => {
+        service.setExecutedNode('agent-plan');
+        service.setThought('Thinking ...');
+        service.setExecutedNode('agent-tools');
+        service.setThought('Checking account balances');
+        service.setExecutedNode('agent-plan');
+        service.setThought('Thinking ...');
+        service.setExecutedNode('agent-tools');
+        service.setThought('Listing expenses');
+        service.setThought('Checking account balances'); // duplicate
+
+        expect(service.getReasoningSteps()).toEqual([
+          'Checking account balances',
+          'Listing expenses',
+        ]);
+      },
+    );
+  });
 });

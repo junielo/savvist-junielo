@@ -20,7 +20,7 @@ import { MessageThread } from '../components/message-thread/message-thread';
 import { MessageComposer } from '../components/message-composer/message-composer';
 import { ChatMessage } from '../models/chat-message';
 import { ConversationsService } from '../services/conversations.service';
-import { MessagesService } from '../services/messages.service';
+import { MessagesService, toChatMessage, MessageDto } from '../services/messages.service';
 
 @Component({
   selector: 'app-chat-page',
@@ -43,6 +43,8 @@ export class ChatPage implements OnInit, OnDestroy {
   private readonly conversationsService = inject(ConversationsService);
   private readonly messagesService = inject(MessagesService);
   private breakpointSub?: Subscription;
+  private activeStreamAbortController?: AbortController;
+  private pendingSessionId: string | null = null;
 
   readonly sessions = this.conversationsService.conversations;
   readonly isLoadingSessions = this.conversationsService.isLoading;
@@ -57,6 +59,13 @@ export class ChatPage implements OnInit, OnDestroy {
     effect(() => {
       const list = this.sessions();
       const current = this.activeId();
+      if (current && this.pendingSessionId === current) {
+        if (list.some((s) => s.id === current)) {
+          this.pendingSessionId = null;
+        } else {
+          return;
+        }
+      }
       if (list.length === 0) {
         if (current !== null) {
           this.activeId.set(null);
@@ -113,6 +122,7 @@ export class ChatPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.breakpointSub?.unsubscribe();
+    this.activeStreamAbortController?.abort();
   }
 
   private async loadMessages(sessionId: string): Promise<void> {
@@ -131,6 +141,8 @@ export class ChatPage implements OnInit, OnDestroy {
   }
 
   protected async onSelectSession(id: string): Promise<void> {
+    this.activeStreamAbortController?.abort();
+    this.pendingSessionId = null;
     this.activeId.set(id);
     if (!this.messagesBySession()[id]) {
       await this.loadMessages(id);
@@ -141,8 +153,10 @@ export class ChatPage implements OnInit, OnDestroy {
   }
 
   protected async onCreateSession(): Promise<void> {
+    this.activeStreamAbortController?.abort();
     try {
       const newSession = await this.conversationsService.create({ title: 'New chat' });
+      this.pendingSessionId = newSession.id;
       this.messagesBySession.update((map) => ({
         ...map,
         [newSession.id]: [],
@@ -165,6 +179,7 @@ export class ChatPage implements OnInit, OnDestroy {
   }
 
   protected async onRemoveSession(id: string): Promise<void> {
+    this.activeStreamAbortController?.abort();
     const currentSessions = this.sessions();
     const index = currentSessions.findIndex((s) => s.id === id);
     if (index === -1) return;
@@ -198,64 +213,198 @@ export class ChatPage implements OnInit, OnDestroy {
 
     this.isResponding.set(true);
 
-    if (!activeId) {
-      try {
-        const { conversation, userMessage, assistantMessage } = await this.messagesService.send(null, content);
-        if (conversation) {
-          this.activeId.set(conversation.id);
-          this.messagesBySession.update((map) => ({
-            ...map,
-            [conversation.id]: [userMessage, assistantMessage],
-          }));
-          this.conversationsService.reload();
-        }
-      } catch {
-        // Handle error if needed
-      } finally {
-        this.isResponding.set(false);
-      }
-      return;
-    }
+    const optimisticUserId = 'optimistic_user_' + Date.now();
+    const optimisticAsstId = 'optimistic_asst_' + Date.now();
 
-    // Optimistically append the user message so it appears immediately in the thread.
-    const optimisticId = 'optimistic_' + Date.now();
     const optimisticUserMsg: ChatMessage = {
-      id: optimisticId,
+      id: optimisticUserId,
       role: 'user',
       content,
       status: 'complete',
     };
-    this.messagesBySession.update((map) => ({
-      ...map,
-      [activeId]: [...(map[activeId] || []), optimisticUserMsg],
-    }));
 
-    try {
-      const { userMessage, assistantMessage } = await this.messagesService.send(activeId, content);
-      // Replace the optimistic entry with the persisted userMessage, then append the assistant reply.
+    const streamingAsstMsg: ChatMessage = {
+      id: optimisticAsstId,
+      role: 'assistant',
+      content: '',
+      status: 'streaming',
+      activeThought: 'Initializing agent...',
+    };
+
+    let targetSessionId = activeId;
+
+    if (targetSessionId) {
+      const sid = targetSessionId;
       this.messagesBySession.update((map) => ({
         ...map,
-        [activeId]: [
-          ...(map[activeId] || []).filter((m) => m.id !== optimisticId),
-          userMessage,
-          assistantMessage,
-        ],
+        [sid]: [...(map[sid] || []), optimisticUserMsg, streamingAsstMsg],
       }));
-    } catch {
-      // Keep the optimistic user message visible and append an error reply.
+    } else {
+      this.messagesBySession.update((map) => ({
+        ...map,
+        temp_loading: [optimisticUserMsg, streamingAsstMsg],
+      }));
+    }
+
+    const abortController = new AbortController();
+    this.activeStreamAbortController = abortController;
+
+    let wasAborted = false;
+
+    try {
+      await this.messagesService.sendStream(
+        targetSessionId,
+        content,
+        (event) => {
+          if (event.type === 'meta') {
+            const data = event.data as {
+              conversation?: { _id?: string; id?: string };
+              userMessage?: MessageDto;
+            };
+            const conversation = data.conversation;
+            const userMessage = data.userMessage;
+            if (conversation && !targetSessionId) {
+              const newConvId = conversation._id || conversation.id || '';
+              targetSessionId = newConvId;
+              this.pendingSessionId = newConvId;
+              this.activeId.set(newConvId);
+              this.messagesBySession.update((map) => {
+                const tempMsgs = map['temp_loading'] || [optimisticUserMsg, streamingAsstMsg];
+                const copy = { ...map };
+                delete copy['temp_loading'];
+                copy[newConvId] = tempMsgs;
+                return copy;
+              });
+              this.conversationsService.reload();
+            }
+            if (userMessage && targetSessionId) {
+              const sid = targetSessionId;
+              const mappedUser = toChatMessage(userMessage);
+              this.messagesBySession.update((map) => {
+                const sessionMsgs = map[sid] || [];
+                const hasOptimisticUser = sessionMsgs.some(
+                  (m: ChatMessage) => m.id === optimisticUserId,
+                );
+                const hasStreamingAsst = sessionMsgs.some(
+                  (m: ChatMessage) => m.id === optimisticAsstId,
+                );
+
+                const updated = hasOptimisticUser
+                  ? sessionMsgs.map((m: ChatMessage) =>
+                      m.id === optimisticUserId ? mappedUser : m,
+                    )
+                  : [...sessionMsgs, mappedUser];
+
+                return {
+                  ...map,
+                  [sid]: hasStreamingAsst ? updated : [...updated, streamingAsstMsg],
+                };
+              });
+            }
+          } else if (event.type === 'reasoning') {
+            const data = event.data as { label?: string };
+            const label = data.label;
+            const sid = targetSessionId || 'temp_loading';
+            if (label) {
+              this.messagesBySession.update((map) => {
+                const sessionMsgs = map[sid] || [];
+                const updated = sessionMsgs.map((m: ChatMessage) =>
+                  m.id === optimisticAsstId ? { ...m, activeThought: label } : m
+                );
+                return { ...map, [sid]: updated };
+              });
+            }
+          } else if (event.type === 'complete') {
+            const data = event.data as {
+              assistantMessage?: MessageDto;
+              reasoningSteps?: string[];
+            };
+            const assistantMessage = data.assistantMessage;
+            const reasoningSteps = data.reasoningSteps;
+            const sid = targetSessionId || this.activeId() || 'temp_loading';
+            if (assistantMessage) {
+              const mappedAsst = toChatMessage(assistantMessage);
+              mappedAsst.reasoningSteps = reasoningSteps || assistantMessage.reasoningSteps;
+              mappedAsst.status = 'complete';
+              this.messagesBySession.update((map) => {
+                const sessionMsgs = map[sid] || [];
+                const filtered = sessionMsgs.filter(
+                  (m: ChatMessage) => m.id !== optimisticAsstId && m.id !== optimisticUserId
+                );
+                return {
+                  ...map,
+                  [sid]: [...filtered, mappedAsst],
+                };
+              });
+            }
+          } else if (event.type === 'error') {
+            const data = event.data as { message?: string };
+            const message = data.message;
+            const sid = targetSessionId || this.activeId() || 'temp_loading';
+            const errorMsg: ChatMessage = {
+              id: optimisticAsstId,
+              role: 'assistant',
+              content: message || 'Sorry, something went wrong. Please try again.',
+              status: 'error',
+            };
+            this.messagesBySession.update((map) => {
+              const sessionMsgs = map[sid] || [];
+              const filtered = sessionMsgs.filter((m: ChatMessage) => m.id !== optimisticAsstId);
+              return {
+                ...map,
+                [sid]: [...filtered, errorMsg],
+              };
+            });
+          }
+        },
+        abortController.signal,
+      );
+    } catch (err: unknown) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        'name' in err &&
+        (err as { name?: string }).name === 'AbortError'
+      ) {
+        wasAborted = true;
+        const sid = targetSessionId || 'temp_loading';
+        this.messagesBySession.update((map) => {
+          if (sid === 'temp_loading') {
+            const copy = { ...map };
+            delete copy['temp_loading'];
+            return copy;
+          }
+          const sessionMsgs = map[sid] || [];
+          return {
+            ...map,
+            [sid]: sessionMsgs.filter((m: ChatMessage) => m.id !== optimisticAsstId),
+          };
+        });
+        return;
+      }
+      const sid = targetSessionId || this.activeId() || 'temp_loading';
       const errorMsg: ChatMessage = {
-        id: 'msg_' + Date.now() + '_error',
+        id: optimisticAsstId,
         role: 'assistant',
         content: 'Sorry, something went wrong. Please try again.',
         status: 'error',
       };
-      this.messagesBySession.update((map) => ({
-        ...map,
-        [activeId]: [...(map[activeId] || []), errorMsg],
-      }));
+      this.messagesBySession.update((map) => {
+        const sessionMsgs = map[sid] || [];
+        const filtered = sessionMsgs.filter((m: ChatMessage) => m.id !== optimisticAsstId);
+        return {
+          ...map,
+          [sid]: [...filtered, errorMsg],
+        };
+      });
     } finally {
-      this.isResponding.set(false);
-      this.conversationsService.reload();
+      if (this.activeStreamAbortController === abortController) {
+        this.isResponding.set(false);
+        this.activeStreamAbortController = undefined;
+      }
+      if (!wasAborted) {
+        this.conversationsService.reload();
+      }
     }
   }
 
@@ -264,10 +413,21 @@ export class ChatPage implements OnInit, OnDestroy {
     if (!activeId) return;
 
     const messages = this.activeMessages();
-    const failedMsg = messages.find((m) => m.id === msgId);
-    if (!failedMsg) return;
+    const failedIndex = messages.findIndex((m) => m.id === msgId);
+    if (failedIndex === -1) return;
 
-    await this.onSendMessage(failedMsg.content);
+    const failedMsg = messages[failedIndex];
+    let retryContent = failedMsg.content;
+    if (failedMsg.role === 'assistant') {
+      for (let i = failedIndex - 1; i >= 0; i--) {
+        if (messages[i].role === 'user') {
+          retryContent = messages[i].content;
+          break;
+        }
+      }
+    }
+
+    await this.onSendMessage(retryContent);
   }
 
   protected toggleMobileDrawer(): void {

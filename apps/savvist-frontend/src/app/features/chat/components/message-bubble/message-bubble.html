@@ -4,7 +4,13 @@
   [class.assistant]="message().role === 'assistant'"
 >
   <div class="bubble">
-    <div class="content chat-md" [innerHTML]="message().content | markdown"></div>@if (message().status === 'streaming') {<span class="typing-cursor"></span>}
+    @if (message().status === 'streaming') {
+      <div class="live-thought">
+        <span class="pulse-dot"></span>
+        <span class="thought-text">{{ message().activeThought || 'Thinking...' }}</span>
+      </div>
+    }
+    <div class="content chat-md" [innerHTML]="formattedContent() | markdown"></div>@if (message().status === 'streaming') {<span class="typing-cursor"></span>}
     @if (message().status === 'error') {
       <div class="error-container">
         <span class="error-text">Failed to generate response.</span>

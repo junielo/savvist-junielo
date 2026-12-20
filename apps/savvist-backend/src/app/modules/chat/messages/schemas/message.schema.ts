@@ -20,6 +20,9 @@ export class Message {
   @Prop({ type: String, required: true, enum: ['complete', 'streaming', 'error'], default: 'complete' })
   status!: 'complete' | 'streaming' | 'error';
 
+  @Prop({ type: [String], default: [] })
+  reasoningSteps?: string[];
+
   createdAt?: Date;
 }
 

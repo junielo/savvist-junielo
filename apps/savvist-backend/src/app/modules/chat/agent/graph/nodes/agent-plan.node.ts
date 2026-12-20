@@ -39,7 +39,7 @@ export function agentPlanNodeFactory(deps: AgentPlanDeps) {
     const messages = [new SystemMessage(buildAgentSystemPrompt()), ...filteredMessages];
 
     try {
-      observability?.setThought(`Planning agent step ${currentSteps + 1} with available tools`);
+      observability?.setThought('Thinking ...');
       const response = await modelWithTools.invoke(messages);
       
       let content = typeof response.content === 'string' ? response.content : '';
@@ -48,7 +48,7 @@ export function agentPlanNodeFactory(deps: AgentPlanDeps) {
         response.content = content;
       }
 
-      if (content.trim()) {
+      if (response.tool_calls?.length && content.trim()) {
         observability?.setThought(content.trim());
       }
       observability?.setLLMCall('agent-plan', {
@@ -63,7 +63,7 @@ export function agentPlanNodeFactory(deps: AgentPlanDeps) {
       };
     } catch (err: any) {
       logger.error('Error invoking agent model', err?.stack ?? String(err));
-      observability?.setThought(`Error invoking agent model: ${err?.message ?? String(err)}`);
+      observability?.setThought('Encountered a model error, recovering');
       return {
         messages: [new AIMessage('I encountered an error while processing your request. Let me know how else I can help.')],
         agentStop: 'model_error',

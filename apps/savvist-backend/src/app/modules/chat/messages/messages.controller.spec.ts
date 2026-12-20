@@ -19,6 +19,7 @@ describe('MessagesController', () => {
       findAll: jest.fn(),
       create: jest.fn(),
       send: jest.fn(),
+      sendStream: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -75,5 +76,23 @@ describe('MessagesController', () => {
     const result = await controller.sendWithoutConversation(mockUser, dto);
     expect(service.send).toHaveBeenCalledWith(userId, null, dto.content);
     expect(result).toBe(expected);
+  });
+
+  it('should delegate sendStream to service', async () => {
+    const dto = { content: 'Stream message' };
+    const mockRes = { setHeader: jest.fn(), flushHeaders: jest.fn() };
+    jest.spyOn(service, 'sendStream').mockResolvedValue(undefined);
+
+    await controller.sendStream(mockUser, conversationId, dto, mockRes as any);
+    expect(service.sendStream).toHaveBeenCalledWith(userId, conversationId, dto.content, mockRes, expect.any(Function));
+  });
+
+  it('should delegate sendStreamWithoutConversation to service', async () => {
+    const dto = { content: 'Stream new chat' };
+    const mockRes = { setHeader: jest.fn(), flushHeaders: jest.fn() };
+    jest.spyOn(service, 'sendStream').mockResolvedValue(undefined);
+
+    await controller.sendStreamWithoutConversation(mockUser, dto, mockRes as any);
+    expect(service.sendStream).toHaveBeenCalledWith(userId, null, dto.content, mockRes, expect.any(Function));
   });
 });

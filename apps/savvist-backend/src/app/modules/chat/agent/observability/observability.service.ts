@@ -1,79 +1,129 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Injectable } from '@nestjs/common';
+import { AsyncLocalStorage } from 'async_hooks';
 import * as fs from 'fs';
 import * as path from 'path';
 
+export interface ReasoningEvent {
+  type: 'status' | 'thought' | 'tool';
+  label: string;
+  timestamp: string;
+}
+
+interface ObservabilityContext {
+  userMessage: string;
+  nodes: Record<string, any>;
+  lastNodeKey: string | null;
+  orderedThoughts?: string[];
+  listener?: (event: ReasoningEvent) => void;
+}
+
 @Injectable()
 export class ObservabilityService {
-  private userMessage = '';
-  private nodes: Record<string, any> = {};
-  private lastNodeKey: string | null = null;
+  private asyncLocalStorage = new AsyncLocalStorage<ObservabilityContext>();
+  private fallbackContext: ObservabilityContext = {
+    userMessage: '',
+    nodes: {},
+    lastNodeKey: null,
+    orderedThoughts: [],
+  };
   private customLogFilePath: string | null = null;
+
+  private getContext(): ObservabilityContext {
+    return this.asyncLocalStorage.getStore() ?? this.fallbackContext;
+  }
+
+  runWithContext<T>(context: ObservabilityContext, fn: () => Promise<T> | T): Promise<T> | T {
+    return this.asyncLocalStorage.run(context, fn);
+  }
 
   setLogFilePath(filePath: string | null): void {
     this.customLogFilePath = filePath;
   }
 
-  // PascalCase methods as requested
   SetUserMessage(message: string): void {
-    this.userMessage = message;
+    const ctx = this.getContext();
+    ctx.userMessage = message;
   }
 
   SetExecutedNode(node: string): void {
-    this.lastNodeKey = node;
-    if (!this.nodes[node]) {
-      this.nodes[node] = [];
+    const ctx = this.getContext();
+    ctx.lastNodeKey = node;
+    if (!ctx.nodes[node]) {
+      ctx.nodes[node] = [];
     }
   }
 
   SetLLMCall(name: string, value: any): void {
-    const targetKey = this.lastNodeKey || 'default';
-    if (!this.nodes[targetKey] || Array.isArray(this.nodes[targetKey])) {
-      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
+    const ctx = this.getContext();
+    const targetKey = ctx.lastNodeKey || 'default';
+    if (!ctx.nodes[targetKey] || Array.isArray(ctx.nodes[targetKey])) {
+      ctx.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
     }
-    if (!this.nodes[targetKey].llmCalls) {
-      this.nodes[targetKey].llmCalls = [];
+    if (!ctx.nodes[targetKey].llmCalls) {
+      ctx.nodes[targetKey].llmCalls = [];
     }
-    this.nodes[targetKey].llmCalls.push({ name, value });
+    ctx.nodes[targetKey].llmCalls.push({ name, value });
   }
 
   SetToolCall(name: string, value: any): void {
-    const targetKey = this.lastNodeKey || 'default';
-    if (!this.nodes[targetKey] || Array.isArray(this.nodes[targetKey])) {
-      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
+    const ctx = this.getContext();
+    const targetKey = ctx.lastNodeKey || 'default';
+    if (!ctx.nodes[targetKey] || Array.isArray(ctx.nodes[targetKey])) {
+      ctx.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
     }
-    if (!this.nodes[targetKey].toolCalls) {
-      this.nodes[targetKey].toolCalls = [];
+    if (!ctx.nodes[targetKey].toolCalls) {
+      ctx.nodes[targetKey].toolCalls = [];
     }
-    this.nodes[targetKey].toolCalls.push({ name, value });
+    ctx.nodes[targetKey].toolCalls.push({ name, value });
   }
 
   SetLLMToolCall(name: string, value: any): void {
-    const targetKey = this.lastNodeKey || 'default';
-    if (!this.nodes[targetKey] || Array.isArray(this.nodes[targetKey])) {
-      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
+    const ctx = this.getContext();
+    const targetKey = ctx.lastNodeKey || 'default';
+    if (!ctx.nodes[targetKey] || Array.isArray(ctx.nodes[targetKey])) {
+      ctx.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
     }
-    if (!this.nodes[targetKey].llmToolCalls) {
-      this.nodes[targetKey].llmToolCalls = [];
+    if (!ctx.nodes[targetKey].llmToolCalls) {
+      ctx.nodes[targetKey].llmToolCalls = [];
     }
-    this.nodes[targetKey].llmToolCalls.push({ name, value });
+    ctx.nodes[targetKey].llmToolCalls.push({ name, value });
   }
 
   SetThought(thought: string | any): void {
-    const targetKey = this.lastNodeKey || 'default';
-    if (!this.nodes[targetKey] || Array.isArray(this.nodes[targetKey])) {
-      this.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
+    const ctx = this.getContext();
+    const targetKey = ctx.lastNodeKey || 'default';
+    if (!ctx.nodes[targetKey] || Array.isArray(ctx.nodes[targetKey])) {
+      ctx.nodes[targetKey] = { toolCalls: [], llmCalls: [], llmToolCalls: [], thoughts: [] };
     }
-    if (!this.nodes[targetKey].thoughts) {
-      this.nodes[targetKey].thoughts = [];
+    if (!ctx.nodes[targetKey].thoughts) {
+      ctx.nodes[targetKey].thoughts = [];
     }
-    this.nodes[targetKey].thoughts.push(thought);
+    const thoughtStr = typeof thought === 'string' ? thought : JSON.stringify(thought);
+    const trimmed = thoughtStr.trim();
+    ctx.nodes[targetKey].thoughts.push(thoughtStr);
+
+    if (trimmed) {
+      if (!ctx.orderedThoughts) {
+        ctx.orderedThoughts = [];
+      }
+      ctx.orderedThoughts.push(trimmed);
+    }
+
+    if (ctx.listener && trimmed) {
+      ctx.listener({
+        type: targetKey === 'agent-tools' ? 'tool' : 'thought',
+        label: trimmed,
+        timestamp: new Date().toISOString(),
+      });
+    }
   }
 
   SetResponse(response: string): void {
+    const ctx = this.getContext();
     const logEntry = {
-      userMessage: this.userMessage,
-      nodes: this.nodes,
+      userMessage: ctx.userMessage,
+      nodes: ctx.nodes,
       response,
       timestamp: new Date().toISOString(),
     };
@@ -108,7 +158,6 @@ export class ObservabilityService {
     }
   }
 
-  // camelCase aliases for NestJS conventions
   setUserMessage(message: string): void {
     this.SetUserMessage(message);
   }
@@ -150,8 +199,45 @@ export class ObservabilityService {
   }
 
   reset(): void {
-    this.userMessage = '';
-    this.nodes = {};
-    this.lastNodeKey = null;
+    const ctx = this.getContext();
+    ctx.userMessage = '';
+    ctx.nodes = {};
+    ctx.lastNodeKey = null;
+    ctx.orderedThoughts = [];
+  }
+
+  getReasoningSteps(): string[] {
+    const ctx = this.getContext();
+    const steps: string[] = [];
+    const isThinkingPlaceholder = (val: string) => /^thinking\s*\.{3}$/i.test(val);
+    const pushUnique = (val: unknown) => {
+      if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (trimmed && !isThinkingPlaceholder(trimmed) && !steps.includes(trimmed)) {
+          steps.push(trimmed);
+        }
+      }
+    };
+
+    if (ctx.orderedThoughts && ctx.orderedThoughts.length > 0) {
+      for (const t of ctx.orderedThoughts) {
+        pushUnique(t);
+      }
+      return steps;
+    }
+
+    for (const nodeKey of Object.keys(ctx.nodes)) {
+      const nodeData = ctx.nodes[nodeKey];
+      if (nodeData && Array.isArray(nodeData.thoughts)) {
+        for (const t of nodeData.thoughts) {
+          pushUnique(t);
+        }
+      } else if (Array.isArray(nodeData)) {
+        for (const t of nodeData) {
+          pushUnique(t);
+        }
+      }
+    }
+    return steps;
   }
 }

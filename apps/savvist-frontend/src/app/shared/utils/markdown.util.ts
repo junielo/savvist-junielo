@@ -13,9 +13,26 @@ export function normalizeNewlines(raw: string): string {
   return raw;
 }
 
+const MAX_UNSCROLLED_TABLE_ROWS = 15;
+
+/**
+ * Wraps rendered HTML tables in a horizontally scrollable container,
+ * adding a vertical scroll class when the body row count exceeds 15.
+ */
+export function wrapTablesWithScroll(html: string): string {
+  return html.replace(/<table\b[^>]*>[\s\S]*?<\/table>/gi, (tableHtml) => {
+    const tbodyMatch = tableHtml.match(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i);
+    const bodyRows = tbodyMatch ? (tbodyMatch[1].match(/<tr\b/gi)?.length ?? 0) : 0;
+    const classes =
+      bodyRows > MAX_UNSCROLLED_TABLE_ROWS ? 'table-scroll table-scroll--tall' : 'table-scroll';
+    return `<div class="${classes}">${tableHtml}</div>`;
+  });
+}
+
 /**
  * Renders markdown text to HTML synchronously using GFM and line breaks.
  */
 export function renderMarkdown(raw: string | null | undefined): string {
-  return marked.parse(normalizeNewlines(raw ?? ''), { async: false });
+  const parsed = marked.parse(normalizeNewlines(raw ?? ''), { async: false });
+  return wrapTablesWithScroll(parsed);
 }

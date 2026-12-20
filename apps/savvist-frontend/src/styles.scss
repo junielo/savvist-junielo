@@ -90,23 +90,103 @@ body {
 
   a { text-decoration: underline; color: var(--mat-sys-primary, inherit); }
 
-  /* Tables: scroll sideways inside the bubble instead of widening the page */
-  table {
+  /* Agent Reasoning & Steps accordion: compact & subdued so focus stays on the response */
+  details {
+    margin-bottom: 0.6em;
+    padding: 0.35em 0.65em;
+    border-radius: 6px;
+    background: var(--mat-sys-surface-container, rgba(128, 128, 128, 0.08));
+    border: 1px solid var(--mat-sys-outline-variant, rgba(128, 128, 128, 0.2));
+    font-size: 0.78em;
+    line-height: 1.4;
+    color: var(--mat-sys-on-surface-variant, #6b7280);
+    opacity: 0.78;
+    transition: opacity 0.15s ease;
+
+    &:hover,
+    &[open] {
+      opacity: 0.95;
+    }
+
+    summary {
+      cursor: pointer;
+      user-select: none;
+      color: inherit;
+      font-weight: 500;
+
+      strong {
+        font-weight: 500;
+      }
+    }
+
+    ul {
+      margin: 0.4em 0 0.15em;
+      padding-left: 1.25em;
+      font-size: 0.94em;
+    }
+
+    li {
+      margin: 0.15em 0;
+    }
+  }
+
+  /* Tables: 10% smaller than 0.9em (0.81em), horizontally scrollable by default,
+     and vertically scrollable when row count > 15 */
+  .table-scroll {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    margin: 0.65em 0;
+    border-radius: 6px;
+
+    table {
+      display: table;
+      width: max-content;
+      min-width: 100%;
+      border-collapse: collapse;
+      margin: 0;
+      font-size: 0.81em;
+      word-break: normal;
+      overflow-wrap: normal;
+    }
+  }
+
+  .table-scroll--tall {
+    max-height: 29rem;
+    overflow-y: auto;
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: var(--mat-sys-surface-container-high, #eceef1);
+    }
+  }
+
+  > table {
     display: block;
     max-width: 100%;
     overflow-x: auto;
     border-collapse: collapse;
-    margin: 0.75em 0;
-    font-size: 0.9em;
+    margin: 0.65em 0;
+    font-size: 0.81em;
   }
+
   th, td {
-    padding: 0.5em 0.75em;
+    padding: 0.45em 0.65em;
     text-align: left;
     border-bottom: 1px solid var(--mat-sys-outline-variant, rgba(128, 128, 128, 0.25));
   }
   th {
     font-weight: 600;
+    white-space: nowrap;
     border-bottom-width: 2px;
+  }
+  td {
+    max-width: 20rem;
+    word-break: normal;
+    overflow-wrap: break-word;
   }
   tbody tr:nth-child(even) td { background: var(--mat-sys-surface-container-low, rgba(128, 128, 128, 0.06)); }
 

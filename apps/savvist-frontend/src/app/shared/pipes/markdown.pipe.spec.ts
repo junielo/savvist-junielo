@@ -56,4 +56,30 @@ describe('MarkdownPipe & Angular Sanitization (Task 1.3)', () => {
     expect(priceTh?.getAttribute('align')).toBe('right');
     expect(priceTd?.getAttribute('align')).toBe('right');
   });
+
+  it('renders <details> and <summary> tags correctly for agent reasoning accordions', () => {
+    component.content = '<details><summary>Agent Reasoning</summary><ul><li>Step 1</li></ul></details>';
+    fixture.detectChanges();
+
+    const details = element.querySelector('details');
+    const summary = element.querySelector('summary');
+    const ul = element.querySelector('ul');
+    const li = element.querySelector('li');
+
+    expect(details).toBeTruthy();
+    expect(summary).toBeTruthy();
+    expect(summary?.textContent).toContain('Agent Reasoning');
+    expect(ul).toBeTruthy();
+    expect(li?.textContent).toContain('Step 1');
+  });
+
+  it('preserves table-scroll and table-scroll--tall wrapper classes after Angular sanitization', () => {
+    const rows = Array.from({ length: 16 }, (_, i) => `| Row ${i + 1} | ${i + 1} |`).join('\n');
+    component.content = `| Name | Value |\n|---|---:|\n${rows}`;
+    fixture.detectChanges();
+
+    const wrapper = element.querySelector('.table-scroll.table-scroll--tall');
+    expect(wrapper).toBeTruthy();
+    expect(wrapper?.querySelector('table')).toBeTruthy();
+  });
 });

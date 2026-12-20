@@ -15,7 +15,7 @@ import { ProductSearchService } from './tools/product-search.service';
 
 import { ReplyWriter } from './llm/reply-writer';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
-import { ObservabilityService } from './observability/observability.service';
+import { ObservabilityService, ReasoningEvent } from './observability/observability.service';
 import { JevClient } from './intent/classifiers/jev.client';
 import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
 import { getWrappedServiceTools } from './tools/wrapped-services.tools';
@@ -32,6 +32,7 @@ import { DailyMetricsService } from '../../daily-metrics/daily-metrics.service';
 export interface AgentReply {
   reply: string;
   intent: string | null;
+  reasoningSteps?: string[];
 }
 
 @Injectable()
@@ -109,93 +110,125 @@ export class AgentService {
   }
 
   async run(p: { userId: string; conversationId: string; text: string }): Promise<AgentReply> {
-    this.observeService.reset();
-    this.observeService.setUserMessage(p.text);
-    return this.serialize(p.conversationId, async () => {
-      const config = { configurable: { thread_id: p.conversationId, userId: p.userId } };
-      let input: unknown = { messages: [new HumanMessage(p.text)] };
+    return this.runStream(p);
+  }
 
-      try {
-        const snapshot = await this.graph.getState(config);
-        const tasks = (snapshot as any)?.tasks ?? [];
-        const next = (snapshot as any)?.next ?? [];
-        const pendingAction = (snapshot as any)?.values?.pending_action;
-        const expiresAt = pendingAction?.expiresAt;
-        const isExpired = expiresAt && new Date() > new Date(expiresAt);
+  async runStream(p: {
+    userId: string;
+    conversationId: string;
+    text: string;
+    onEvent?: (event: ReasoningEvent) => void;
+  }): Promise<AgentReply> {
+    const context = {
+      userMessage: p.text,
+      nodes: {},
+      lastNodeKey: null,
+      orderedThoughts: [] as string[],
+      listener: p.onEvent,
+    };
+    return this.observeService.runWithContext(context, async () => {
+      this.observeService.reset();
+      this.observeService.setUserMessage(p.text);
+      return this.serialize(p.conversationId, async () => {
+        const config = { configurable: { thread_id: p.conversationId, userId: p.userId } };
+        let input: unknown = { messages: [new HumanMessage(p.text)] };
 
-        const isPaused =
-          !isExpired &&
-          (tasks.some((t: any) => t.interrupts && t.interrupts.length > 0) ||
-            next.includes('confirm-first'));
+        try {
+          const snapshot = await this.graph.getState(config);
+          const tasks = (snapshot as any)?.tasks ?? [];
+          const next = (snapshot as any)?.next ?? [];
+          const pendingAction = (snapshot as any)?.values?.pending_action;
+          const expiresAt = pendingAction?.expiresAt;
+          const isExpired = expiresAt && new Date() > new Date(expiresAt);
 
-        if (isPaused) {
-          input = new Command({ resume: p.text });
-        } else {
-          // Thread is not paused: check for compound multi-intent prompt
-          const splitQueries = await this.queryRewriter.splitCompoundQueries(p.text);
+          const isPaused =
+            !isExpired &&
+            (tasks.some((t: any) => t.interrupts && t.interrupts.length > 0) ||
+              next.includes('confirm-first'));
 
-          if (splitQueries.length > 1) {
-            const firstQuery = splitQueries[0];
-            const remainingQueries = splitQueries.slice(1);
+          if (isPaused) {
+            input = new Command({ resume: p.text });
+          } else {
+            // Thread is not paused: check for compound multi-intent prompt
+            const splitQueries = await this.queryRewriter.splitCompoundQueries(p.text);
 
-            // Run first query with remaining queries queued in state
-            const firstResult = await this.graph.invoke(
-              { messages: [new HumanMessage(firstQuery)], queued_queries: remainingQueries },
-              config,
-            );
+            if (splitQueries.length > 1) {
+              const firstQuery = splitQueries[0];
+              const remainingQueries = splitQueries.slice(1);
 
-            // Check if first query paused at confirmation (e.g. prepared an action)
-            const tasksAfter =
-              ((await this.graph.getState(config).catch(() => null)) as any)?.tasks ?? [];
-            const isPausedNow =
-              tasksAfter.some((t: any) => t.interrupts && t.interrupts.length > 0) ||
-              Boolean(firstResult.pending_action);
+              // Run first query with remaining queries queued in state
+              const firstResult = await this.graph.invoke(
+                { messages: [new HumanMessage(firstQuery)], queued_queries: remainingQueries },
+                config,
+              );
 
-            if (isPausedNow) {
-              const reply = this.replyFrom(firstResult.messages);
-              const cleanedReply = cleanAgentResponse(reply);
-              this.observeService.setResponse(cleanedReply);
+              // Check if first query paused at confirmation (e.g. prepared an action)
+              const tasksAfter =
+                ((await this.graph.getState(config).catch(() => null)) as any)?.tasks ?? [];
+              const isPausedNow =
+                tasksAfter.some((t: any) => t.interrupts && t.interrupts.length > 0) ||
+                Boolean(firstResult.pending_action);
+
+              if (isPausedNow) {
+                const reply = this.replyFrom(firstResult.messages);
+                const cleanedReply = cleanAgentResponse(reply);
+                this.observeService.setResponse(cleanedReply);
+                return {
+                  reply: cleanedReply,
+                  intent: firstResult.intentResult?.intent ?? null,
+                  reasoningSteps: this.observeService.getReasoningSteps(),
+                };
+              }
+
+              // If first query was read/non-write, execute remaining queries in parallel
+              const remainingReplies = await Promise.all(
+                remainingQueries.map((q) =>
+                  this.observeService.runWithContext(
+                    {
+                      userMessage: q,
+                      nodes: {},
+                      lastNodeKey: null,
+                      orderedThoughts: context.orderedThoughts,
+                      listener: p.onEvent,
+                    },
+                    async () => {
+                      const res = await this.graph.invoke(
+                        { messages: [new HumanMessage(q)], queued_queries: [] },
+                        config,
+                      );
+                      return this.replyFrom(res.messages);
+                    },
+                  ),
+                ),
+              );
+
+              const allReplies = [this.replyFrom(firstResult.messages), ...remainingReplies];
+              const cleanedReplies = allReplies.filter(Boolean).map((r) => cleanAgentResponse(r));
+              const combinedReply = [...new Set(cleanedReplies)].join('\n\n');
+              const finalCombinedReply = cleanAgentResponse(combinedReply);
+              this.observeService.setResponse(finalCombinedReply);
+
               return {
-                reply: cleanedReply,
+                reply: finalCombinedReply,
                 intent: firstResult.intentResult?.intent ?? null,
+                reasoningSteps: this.observeService.getReasoningSteps(),
               };
             }
-
-            // If first query was read/non-write, execute remaining queries in parallel
-            const remainingReplies = await Promise.all(
-              remainingQueries.map(async (q) => {
-                const res = await this.graph.invoke(
-                  { messages: [new HumanMessage(q)], queued_queries: [] },
-                  config,
-                );
-                return this.replyFrom(res.messages);
-              }),
-            );
-
-            const allReplies = [this.replyFrom(firstResult.messages), ...remainingReplies];
-            const cleanedReplies = allReplies.filter(Boolean).map((r) => cleanAgentResponse(r));
-            const combinedReply = [...new Set(cleanedReplies)].join('\n\n');
-            const finalCombinedReply = cleanAgentResponse(combinedReply);
-            this.observeService.setResponse(finalCombinedReply);
-
-            return {
-              reply: finalCombinedReply,
-              intent: firstResult.intentResult?.intent ?? null,
-            };
           }
+        } catch {
+          // If getState fails (e.g. no prior checkpoints or in-memory runner), proceed with fresh HumanMessage
         }
-      } catch {
-        // If getState fails (e.g. no prior checkpoints or in-memory runner), proceed with fresh HumanMessage
-      }
 
-      const result = await this.graph.invoke(input as any, config);
-      const reply = this.replyFrom(result.messages);
-      const cleanedReply = cleanAgentResponse(reply);
-      this.observeService.setResponse(cleanedReply);
-      return {
-        reply: cleanedReply,
-        intent: result.intentResult?.intent ?? null,
-      };
+        const result = await this.graph.invoke(input as any, config);
+        const reply = this.replyFrom(result.messages);
+        const cleanedReply = cleanAgentResponse(reply);
+        this.observeService.setResponse(cleanedReply);
+        return {
+          reply: cleanedReply,
+          intent: result.intentResult?.intent ?? null,
+          reasoningSteps: this.observeService.getReasoningSteps(),
+        };
+      });
     });
   }
 

@@ -309,4 +309,37 @@ describe('AgentService', () => {
       expect(setResponseSpy).toHaveBeenCalledWith(res.reply);
     });
   });
+
+  describe('runStream', () => {
+    it('forwards observability thoughts to onEvent and returns accumulated reasoningSteps', async () => {
+      const graph = (service as any).graph;
+      const observeService = (service as any).observeService as ObservabilityService;
+      jest.spyOn(graph, 'getState').mockResolvedValue({ next: [], tasks: [] });
+      jest.spyOn(graph, 'invoke').mockImplementationOnce(async () => {
+        observeService.setExecutedNode('agent-plan');
+        observeService.setThought('Thinking ...');
+        observeService.setExecutedNode('agent-tools');
+        observeService.setThought('Checking account balances');
+        return {
+          messages: [new AIMessage('Your balance is 1000.')],
+          intentResult: { intent: 'read_balances' },
+        };
+      });
+
+      const events: any[] = [];
+      const res = await service.runStream({
+        userId: 'user-1',
+        conversationId: 'conv-stream-1',
+        text: 'What is my balance?',
+        onEvent: (ev) => events.push(ev),
+      });
+
+      expect(events).toEqual([
+        { type: 'thought', label: 'Thinking ...', timestamp: expect.any(String) },
+        { type: 'tool', label: 'Checking account balances', timestamp: expect.any(String) },
+      ]);
+      expect(res.reasoningSteps).toEqual(['Checking account balances']);
+      expect(res.reply).toBe('Your balance is 1000.');
+    });
+  });
 });

@@ -1,14 +1,19 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import type { Response } from 'express';
 import { TransactionService } from '../../../database/transaction.service';
 import { Message, MessageDocument } from './schemas/message.schema';
 import { Conversation, ConversationDocument } from '../conversations/schemas/conversation.schema';
 import { CreateMessageDto } from './dto/create-message.dto';
 import { AgentService } from '../agent/agent.service';
 
+type SseResponse = Response & { flush?: () => void };
+
 @Injectable()
 export class MessagesService {
+  private readonly logger = new Logger(MessagesService.name);
+
   constructor(
     @InjectModel(Message.name)
     private readonly messageModel: Model<MessageDocument>,
@@ -30,26 +35,38 @@ export class MessagesService {
       .lean();
   }
 
+  private async resolveOrCreateConversation(
+    userId: Types.ObjectId,
+    conversationId: Types.ObjectId | null | undefined,
+    content: string,
+  ): Promise<{ convId: Types.ObjectId; createdConversation?: Conversation }> {
+    if (conversationId) {
+      return { convId: conversationId };
+    }
+    const trimmed = content.trim();
+    const title = trimmed.length > 50 ? trimmed.substring(0, 50) : trimmed;
+    const conversation = new this.conversationModel({
+      userId,
+      title: title || 'New chat',
+      lastMessageAt: new Date(),
+    });
+    await conversation.save();
+    return {
+      convId: conversation._id,
+      createdConversation: conversation.toObject(),
+    };
+  }
+
   async send(
     userId: Types.ObjectId,
     conversationId: Types.ObjectId | null | undefined,
     content: string,
   ): Promise<{ conversation?: Conversation; userMessage: Message; assistantMessage: Message }> {
-    let convId = conversationId;
-    let createdConversation: Conversation | undefined;
-
-    if (!convId) {
-      const trimmed = content.trim();
-      const title = trimmed.length > 50 ? trimmed.substring(0, 50) : trimmed;
-      const conversation = new this.conversationModel({
-        userId,
-        title: title || 'New chat',
-        lastMessageAt: new Date(),
-      });
-      await conversation.save();
-      createdConversation = conversation.toObject();
-      convId = conversation._id;
-    }
+    const { convId, createdConversation } = await this.resolveOrCreateConversation(
+      userId,
+      conversationId,
+      content,
+    );
 
     // 1. Persist the user's message first (also verifies conversation ownership).
     //    Its own short transaction: nothing stays open while the agent runs.
@@ -60,7 +77,7 @@ export class MessagesService {
 
     // 2. Run the graph.
     try {
-      const { reply } = await this.agentService.run({
+      const { reply, reasoningSteps } = await this.agentService.run({
         userId: userId.toString(),
         conversationId: convId.toString(),
         text: content,
@@ -69,6 +86,7 @@ export class MessagesService {
         role: 'assistant',
         content: reply,
         status: 'complete',
+        reasoningSteps,
       });
       return createdConversation
         ? { conversation: createdConversation, userMessage, assistantMessage }
@@ -83,6 +101,93 @@ export class MessagesService {
       return createdConversation
         ? { conversation: createdConversation, userMessage, assistantMessage }
         : { userMessage, assistantMessage };
+    }
+  }
+
+  async sendStream(
+    userId: Types.ObjectId,
+    conversationId: Types.ObjectId | null | undefined,
+    content: string,
+    res: SseResponse,
+    isAborted?: () => boolean,
+  ): Promise<void> {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+
+    const sendEvent = (event: string, data: Record<string, unknown>) => {
+      if (isAborted && isAborted()) return;
+      if (res.writableEnded || res.destroyed) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      if (typeof res.flush === 'function') {
+        res.flush();
+      }
+    };
+
+    let convId: Types.ObjectId | null | undefined = conversationId;
+    let createdConversation: Conversation | undefined;
+
+    try {
+      if (isAborted && isAborted()) return;
+      const resolved = await this.resolveOrCreateConversation(userId, convId, content);
+      convId = resolved.convId;
+      createdConversation = resolved.createdConversation;
+
+      if (isAborted && isAborted()) return;
+      const userMessage = await this.create(userId, convId, {
+        role: 'user',
+        content,
+      });
+
+      sendEvent('meta', {
+        conversation: createdConversation,
+        userMessage,
+      });
+
+      if (isAborted && isAborted()) return;
+      const { reply, reasoningSteps } = await this.agentService.runStream({
+        userId: userId.toString(),
+        conversationId: convId.toString(),
+        text: content,
+        onEvent: (event) => {
+          sendEvent('reasoning', { ...event });
+        },
+      });
+
+      if (isAborted && isAborted()) return;
+      const assistantMessage = await this.create(userId, convId, {
+        role: 'assistant',
+        content: reply,
+        status: 'complete',
+        reasoningSteps,
+      });
+
+      sendEvent('complete', {
+        assistantMessage,
+        reasoningSteps,
+      });
+      res.end();
+    } catch (err: unknown) {
+      this.logger.error('Error streaming message response', err instanceof Error ? err.stack : String(err));
+      if ((isAborted && isAborted()) || res.writableEnded || res.destroyed) return;
+      const fallbackErrorMessage = 'Sorry, something went wrong. Please try again.';
+      const assistantMessage = convId
+        ? await this.create(userId, convId, {
+            role: 'assistant',
+            content: fallbackErrorMessage,
+            status: 'error',
+          }).catch(() => null)
+        : null;
+
+      sendEvent('error', {
+        message: fallbackErrorMessage,
+        assistantMessage,
+      });
+      res.end();
     }
   }
 
@@ -110,6 +215,7 @@ export class MessagesService {
         role: dto.role,
         content: dto.content,
         status: dto.status ?? 'complete',
+        ...(dto.reasoningSteps !== undefined ? { reasoningSteps: dto.reasoningSteps } : {}),
       });
 
       await message.save({ session });
