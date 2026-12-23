@@ -27,7 +27,10 @@ export {
 };
 
 export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
-  const normalizedDeps: WrappedServiceToolsDeps = { ...deps };
+  const normalizedDeps: WrappedServiceToolsDeps = {
+    ...deps,
+    remindersService: deps.remindersService ?? ({ findAll: () => Promise.resolve([]) } as any),
+  };
   if (deps.readTool && !deps.dashboardService) {
     const rt = deps.readTool;
     normalizedDeps.dashboardService = {

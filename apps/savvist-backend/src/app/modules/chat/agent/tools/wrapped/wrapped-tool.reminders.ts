@@ -6,7 +6,7 @@ import { WrappedServiceToolsDeps } from './types';
 import { listRemindersHelper } from '../helper';
 
 export function getWrappedRemindersTools(deps: WrappedServiceToolsDeps) {
-  const { observability } = deps;
+  const { remindersService, observability } = deps;
 
   const listRemindersTool = tool(
     async (args, config) => {
@@ -16,7 +16,7 @@ export function getWrappedRemindersTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await listRemindersHelper(userId, args as any, observability);
+        return await listRemindersHelper(userId, args as any, remindersService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -24,12 +24,16 @@ export function getWrappedRemindersTools(deps: WrappedServiceToolsDeps) {
     {
       name: 'list_reminders',
       description:
-        'List, search, and filter the user\'s reminders, expected payments, receivables, or tasks with optional filters for status (e.g. pending, completed), due date cutoff (dueOnOrBefore in YYYY-MM-DD format), search term, and result count limit. Returns matching reminders and their due statuses.',
+        'List, search, and filter the user\'s reminders, payables, receivables, or tasks with optional filters for type ("payable" or "receivable"), status (e.g. pending, done, cancelled, all), due date cutoff (dueOnOrBefore in YYYY-MM-DD format), search term, and result count limit. Returns matching reminders, derived remaining amounts, reschedule counts, overdue flags, notes, and aggregate remaining totals for payables and receivables.',
       schema: z.object({
-        status: z
-          .enum(['pending', 'completed', 'all'])
+        type: z
+          .enum(['payable', 'receivable'])
           .optional()
-          .describe('Optional status filter for reminders ("pending", "completed", or "all")'),
+          .describe('Optional type filter for reminders ("payable" or "receivable")'),
+        status: z
+          .enum(['pending', 'done', 'cancelled', 'all'])
+          .optional()
+          .describe('Optional status filter for reminders ("pending", "done", "cancelled", or "all")'),
         dueOnOrBefore: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
@@ -38,7 +42,7 @@ export function getWrappedRemindersTools(deps: WrappedServiceToolsDeps) {
         search: z
           .string()
           .optional()
-          .describe('Optional search term or keyword to filter reminders by title or notes (e.g., "John", "payback")'),
+          .describe('Optional search term or keyword to filter reminders by description, counterparty, or notes (e.g., "John", "payback")'),
         limit: z
           .number()
           .optional()

@@ -28,6 +28,7 @@ Savvist helps one user answer: *how much money do I have, how much can I spend t
 | **Wishlist** | List with a pending-status icon, name, amount, inline priority dropdown (Priority, ASAP, Important, Normal, Peripheral), mark-as-bought, edit, delete. Footer shows total cost. |
 | **Chat** | Message thread (user right, assistant left), pill composer with send button, and a right panel to add, rename, delete and select conversations. |
 | **Record Logs** | Read-only table: Name, Amount, Record Type (Expense, Cash, Savings, Credit, Wishlist), Date. |
+| **Reminders** | Two-column board (Payables & Receivables) with status filters, card details (scheduled dates history, partial payments, notes), and dialogs for creating/editing, rescheduling, recording partial payments, and adding notes. Completely independent of Actual Cash or daily metrics. |
 
 ## 3. Tech stack
 
@@ -115,7 +116,7 @@ src/app/
                models (account-entry, user), services (account-entries, entry-records, user)
   shared/      reusable, domain-free UI: charts (basic-radial-bar), layout (dialog-shell, shared-dialog, aria-select),
                models, pipes (ordinal-pipe)
-  features/    chat, dashboard, expenses, wishlist, record-logs
+  features/    chat, dashboard, expenses, wishlist, record-logs, reminders
 ```
 
 ### Rules
@@ -126,5 +127,5 @@ src/app/
 
 ## 6. Current status
 
-- **Done:** Nx monorepo setup, Angular 22 frontend feature implementation (`dashboard`, `chat`, `expenses`, `wishlist`, `record-logs`, shell layout, global dialogs, shared primitives, Vitest testing setup), and complete NestJS backend implementation (`savvist-backend`) including Mongoose schemas/models, REST API controllers, services, transaction management, and comprehensive Jest unit tests.
+- **Done:** Nx monorepo setup, Angular 22 frontend feature implementation (`dashboard`, `chat`, `expenses`, `wishlist`, `record-logs`, `reminders`, shell layout, global dialogs, shared primitives, Vitest testing setup), complete NestJS backend implementation (`savvist-backend`) including Mongoose schemas/models, REST API controllers, services, transaction management, and comprehensive Jest unit tests, and comprehensive documentation update for the Reminders module.
 - **Next steps:** Production deployment hardening and end-to-end integration testing.

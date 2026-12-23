@@ -10,6 +10,9 @@ import {
   proposeWishlistSwapHelper,
   proposeReminderHelper,
   proposeReminderUpdateHelper,
+  proposeReminderRescheduleHelper,
+  proposeReminderPaymentHelper,
+  proposeReminderNoteHelper,
   proposeReminderCompleteHelper,
   proposeReminderDeleteHelper,
   proposeMemoryHelper,
@@ -28,54 +31,33 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
         contextName: z
           .string()
           .min(1, 'Context name cannot be empty')
-          .describe('Name of the wishlist context or category (e.g., "AI Workspace PC", "Trip to Japan", "Office Setup")'),
-        contextDescription: z
-          .string()
-          .optional()
-          .describe('Optional description or notes for the wishlist context'),
+          .describe('Name of the wishlist context or project (e.g. "AI PC Workspace", "Japan Trip")'),
         items: z
           .array(
             z.object({
-              name: z
-                .string()
-                .min(1, 'Item name cannot be empty')
-                .describe('Name or description of the wishlist item (e.g., "RTX 4060", "Flight Ticket")'),
-              amount: z
-                .number()
-                .min(0.01, 'Item amount must be positive')
-                .describe('Price or budgeted financial amount for the item'),
-              description: z
-                .string()
-                .optional()
-                .describe('Optional item description, specifications, or model details'),
-              priority: z
-                .string()
-                .optional()
-                .describe('Priority level for the item (e.g., "high", "medium", "low")'),
-              type: z
-                .string()
-                .optional()
-                .describe('Optional item category or type'),
-            }).passthrough()
+              name: z.string().trim().min(1),
+              amount: z.number().min(0.01),
+              priority: z.enum(['asap', 'priority', 'important', 'normal', 'peripheral']).optional(),
+              description: z.string().trim().optional(),
+            })
           )
-          .min(1, 'At least one wishlist item must be provided in the batch')
-          .describe('Array of wishlist items to be created in batch under the context'),
+          .min(1, 'At least one item is required in the batch'),
       }).passthrough(),
     }
   );
 
   const proposeWishlistUpdateTool = tool(
-    async (args) => proposeWishlistUpdateHelper({ ...args, action: 'update' }),
+    async (args) => proposeWishlistUpdateHelper(args),
     {
       name: 'propose_wishlist_update',
-      description:
-        'Propose updating, renaming, or changing price/amount or priority of an existing wishlist item. Requires user confirmation.',
+      description: 'Propose updating an existing wishlist item (rename, change amount, priority, or status). Requires user confirmation.',
       schema: z.object({
-        targetName: z.string().min(1, 'Target item name cannot be empty').describe('Name of the existing wishlist item to update'),
-        newName: z.string().optional().describe('Optional new name'),
+        targetName: z.string().trim().min(1).describe('Target name of the wishlist item to update'),
+        newName: z.string().trim().optional().describe('Optional new name'),
         amount: z.number().min(0.01).optional().describe('Optional new amount'),
-        priority: z.enum(['asap', 'priority', 'important', 'normal', 'peripheral']).optional().describe('Optional new priority level'),
-      }),
+        priority: z.enum(['asap', 'priority', 'important', 'normal', 'peripheral']).optional().describe('Optional new priority'),
+        status: z.enum(['pending', 'purchased']).optional().describe('Optional new status'),
+      }).passthrough(),
     }
   );
 
@@ -83,12 +65,11 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     async (args) => proposeWishlistPurchaseHelper(args),
     {
       name: 'propose_wishlist_purchase',
-      description:
-        'Propose marking a wishlist item as purchased (or undoing to pending). Requires user confirmation.',
+      description: 'Propose marking a wishlist item as purchased (or unpurchased if undo=true). Requires user confirmation.',
       schema: z.object({
-        targetName: z.string().min(1, 'Target item name cannot be empty').describe('Name of the wishlist item to purchase'),
-        undo: z.boolean().optional().describe('Set to true to undo purchase and return item to pending status'),
-      }),
+        targetName: z.string().trim().min(1).describe('Name of the wishlist item to mark as purchased'),
+        undo: z.boolean().optional().describe('Set to true to undo purchase status'),
+      }).passthrough(),
     }
   );
 
@@ -96,11 +77,10 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     async (args) => proposeWishlistDeleteHelper(args),
     {
       name: 'propose_wishlist_delete',
-      description:
-        'Propose removing or deleting an item from the wishlist. Requires user confirmation.',
+      description: 'Propose deleting an existing wishlist item. Requires user confirmation.',
       schema: z.object({
-        targetName: z.string().min(1, 'Target item name cannot be empty').describe('Name of the wishlist item to delete'),
-      }),
+        targetName: z.string().trim().min(1).describe('Name of the wishlist item to delete'),
+      }).passthrough(),
     }
   );
 
@@ -108,36 +88,37 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     async (args) => proposeWishlistSwapHelper(args as any),
     {
       name: 'propose_wishlist_swap',
-      description:
-        'Propose swapping the priority levels between two existing wishlist items. This generates a structured confirmation proposal requiring user confirmation before executing the priority swap in the database.',
+      description: 'Propose swapping priority order between two wishlist items. Requires user confirmation.',
       schema: z.object({
-        item1Name: z
-          .string()
-          .min(1, 'First item name cannot be empty')
-          .describe('Name or description of the first wishlist item whose priority is to be swapped (e.g., "Sony Headphones")'),
+        item1Name: z.string().trim().min(1).describe('First item name or description'),
         item2Name: z
           .string()
+          .trim()
           .min(1, 'Second item name cannot be empty')
-          .describe('Name or description of the second wishlist item whose priority is to be swapped (e.g., "Nike Shoes")'),
+          .describe('Name or description of the second wishlist item whose priority is to be swapped'),
       }).passthrough(),
     }
   );
 
   const proposeReminderTool = tool(
-    async ({ message, dueAt }) => proposeReminderHelper(message, dueAt),
+    async (args) => proposeReminderHelper(args as any),
     {
       name: 'propose_reminder',
       description:
-        'Propose creating a new reminder, task, or notification for the user with a specified message and due date. This generates a structured confirmation proposal requiring user approval before saving the reminder to the database.',
+        'Propose creating a new reminder, payable, receivable, or task for the user specifying description/message, amount, type ("payable" or "receivable"), scheduled due date, optional counterparty, and optional note. Requires user confirmation before saving.',
       schema: z.object({
         message: z
           .string()
           .min(1, 'Reminder message cannot be empty')
-          .describe('The text, subject, or description of the reminder or task (e.g., "Pay electricity bill", "Call John back", "Review monthly budget")'),
+          .describe('The description or message of the reminder (e.g., "Pay John back", "Collect debt from Mark")'),
         dueAt: z
           .string()
           .min(1, 'Due date cannot be empty')
-          .describe('The date or time when the reminder is due (in YYYY-MM-DD format, e.g. "2026-12-10", or natural date phrase / ISO string)'),
+          .describe('The scheduled due date in YYYY-MM-DD format'),
+        type: z.enum(['payable', 'receivable']).optional().describe('Optional reminder type ("payable" or "receivable")'),
+        amount: z.number().min(0.01).optional().describe('Optional total amount'),
+        counterparty: z.string().trim().optional().describe('Optional counterparty name'),
+        note: z.string().optional().describe('Optional initial note'),
       }).passthrough(),
     }
   );
@@ -147,16 +128,13 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     {
       name: 'propose_memory',
       description:
-        'Propose saving a long-term memory, user preference, communication style rule, or financial habit note (e.g., "Always answer concisely in bullet points", "User prefers spending analyses grouped by weekends", or "Reserve 10% for savings"). This generates a structured confirmation proposal requiring user approval before saving the memory to the user profile or database.',
+        'Propose saving a long-term memory, user preference, communication style rule, or financial habit note. Requires user confirmation.',
       schema: z.object({
         content: z
           .string()
           .min(1, 'Memory content cannot be empty')
-          .describe('The core text, preference note, instruction, or habit description to remember (e.g., "Answer financial questions concisely", "User prefers peso formatting with comma separators")'),
-        category: z
-          .string()
-          .optional()
-          .describe('Optional category or type of memory (e.g., "style", "habit", "preference", "budget_rule")'),
+          .describe('The core text or preference note to remember'),
+        category: z.string().optional().describe('Optional category'),
       }).passthrough(),
     }
   );
@@ -165,8 +143,7 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     async (args) => proposeWishlistCreateHelper(args.items),
     {
       name: 'propose_wishlist_create',
-      description:
-        'Propose adding one or more standalone wishlist items (without creating a project context) for user confirmation before writing to the database.',
+      description: 'Propose adding one or more standalone wishlist items for user confirmation.',
       schema: z.object({
         items: z.array(
           z.object({
@@ -184,10 +161,9 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     async (args) => proposeForgetMemoryHelper(args),
     {
       name: 'propose_forget_memory',
-      description:
-        'Propose forgetting a specific saved agent memory by key, or clearing all saved memories, requiring user confirmation before deletion.',
+      description: 'Propose forgetting a specific saved agent memory by key or clearing all memories.',
       schema: z.object({
-        key: z.string().trim().min(1).optional().describe('Memory key to forget (e.g., "weekend_spending_habit")'),
+        key: z.string().trim().min(1).optional().describe('Memory key to forget'),
         forgetAll: z.boolean().optional().describe('Set to true to forget all saved memories'),
       }).refine((v) => Boolean(v.key) || v.forgetAll === true, {
         message: 'Provide either "key" or "forgetAll: true"',
@@ -199,16 +175,51 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     async (args) => proposeReminderUpdateHelper(args as any),
     {
       name: 'propose_reminder_update',
-      description:
-        'Propose updating an existing reminder or task (title, kind, amount, counterparty, due/remind date, note). Requires user confirmation.',
+      description: 'Propose updating an existing reminder core details (description, amount, counterparty, type). Requires user confirmation.',
       schema: z.object({
-        targetTitle: z.string().trim().min(1).describe('Target reminder title or message to update'),
-        title: z.string().trim().optional().describe('Optional new title/message'),
-        kind: z.enum(['collect_debt', 'expected_income', 'custom']).optional().describe('Optional reminder kind'),
+        targetTitle: z.string().trim().min(1).describe('Target reminder title or description'),
+        title: z.string().trim().optional().describe('Optional new title/description'),
         amount: z.number().min(0.01).optional().describe('Optional new amount'),
         counterparty: z.string().trim().optional().describe('Optional counterparty'),
-        remindOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').optional().describe('Optional new remind date in YYYY-MM-DD format'),
-        note: z.string().optional().describe('Optional note'),
+        type: z.enum(['payable', 'receivable']).optional().describe('Optional new type'),
+      }),
+    }
+  );
+
+  const proposeReminderRescheduleTool = tool(
+    async (args) => proposeReminderRescheduleHelper(args as any),
+    {
+      name: 'propose_reminder_reschedule',
+      description: 'Propose rescheduling an existing reminder to a new due date with an optional note. Requires user confirmation.',
+      schema: z.object({
+        targetTitle: z.string().trim().min(1).describe('Target reminder title or description'),
+        dueAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').describe('New scheduled date in YYYY-MM-DD format'),
+        note: z.string().optional().describe('Optional reason or note explaining the reschedule'),
+      }),
+    }
+  );
+
+  const proposeReminderPaymentTool = tool(
+    async (args) => proposeReminderPaymentHelper(args as any),
+    {
+      name: 'propose_reminder_payment',
+      description: 'Propose recording a partial or full payment transaction for a reminder. Requires user confirmation.',
+      schema: z.object({
+        targetTitle: z.string().trim().min(1).describe('Target reminder title or description'),
+        amount: z.number().min(0.01).describe('Payment amount'),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').optional().describe('Optional payment date in YYYY-MM-DD format'),
+      }),
+    }
+  );
+
+  const proposeReminderNoteTool = tool(
+    async (args) => proposeReminderNoteHelper(args as any),
+    {
+      name: 'propose_reminder_note',
+      description: 'Propose attaching a note or follow-up comment to an existing reminder. Requires user confirmation.',
+      schema: z.object({
+        targetTitle: z.string().trim().min(1).describe('Target reminder title or description'),
+        note: z.string().trim().min(1).describe('Note text to append'),
       }),
     }
   );
@@ -217,10 +228,9 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     async (args) => proposeReminderCompleteHelper(args),
     {
       name: 'propose_reminder_complete',
-      description:
-        'Propose marking a reminder or task as complete/done. Requires user confirmation.',
+      description: 'Propose marking a reminder as complete/done or cancelled. Requires user confirmation.',
       schema: z.object({
-        targetTitle: z.string().trim().min(1).describe('Target reminder title to mark complete'),
+        targetTitle: z.string().trim().min(1).describe('Target reminder title'),
       }),
     }
   );
@@ -229,10 +239,9 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     async (args) => proposeReminderDeleteHelper(args),
     {
       name: 'propose_reminder_delete',
-      description:
-        'Propose deleting a reminder or task. Requires user confirmation.',
+      description: 'Propose deleting an existing reminder. Requires user confirmation.',
       schema: z.object({
-        targetTitle: z.string().trim().min(1).describe('Target reminder title to delete'),
+        targetTitle: z.string().trim().min(1).describe('Target reminder title'),
       }),
     }
   );
@@ -246,6 +255,9 @@ export function getProposalTools(_deps?: WrappedServiceToolsDeps) {
     proposeWishlistSwapTool,
     proposeReminderTool,
     proposeReminderUpdateTool,
+    proposeReminderRescheduleTool,
+    proposeReminderPaymentTool,
+    proposeReminderNoteTool,
     proposeReminderCompleteTool,
     proposeReminderDeleteTool,
     proposeMemoryTool,

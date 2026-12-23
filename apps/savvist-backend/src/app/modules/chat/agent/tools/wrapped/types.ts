@@ -6,6 +6,7 @@ import { UsersService } from '../../../../users/users.service';
 import { AccountEntriesService } from '../../../../account-entries/account-entries.service';
 import { EntryRecordsService } from '../../../../entry-records/entry-records.service';
 import { DailyMetricsService } from '../../../../daily-metrics/daily-metrics.service';
+import { RemindersService } from '../../../../reminders/reminders.service';
 import { JevClient } from '../../intent/classifiers/jev.client';
 import { ObservabilityService } from '../../observability/observability.service';
 
@@ -21,6 +22,7 @@ export interface WrappedServiceToolsDeps {
   accountEntriesService: AccountEntriesService;
   entryRecordsService: EntryRecordsService;
   dailyMetricsService: DailyMetricsService;
+  remindersService: RemindersService;
   jevClient?: JevClient;
   observability?: ObservabilityService;
 

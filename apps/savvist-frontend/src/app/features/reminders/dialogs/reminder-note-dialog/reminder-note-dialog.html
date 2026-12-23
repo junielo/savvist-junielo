@@ -1,0 +1,30 @@
+<div class="dialog-header">
+  <h2 mat-dialog-title class="dialog-title">Add Note</h2>
+  <button
+    type="button"
+    matIconButton
+    (click)="close()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content class="dialog-content">
+  @if (errorMessage()) {
+    <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
+      {{ errorMessage() }}
+    </div>
+  }
+  <form [formGroup]="noteForm" class="expense-form">
+    <mat-form-field appearance="fill" class="full-width-field">
+      <mat-label>Note / Follow-up Details</mat-label>
+      <textarea matInput formControlName="text" placeholder="Add commitment, excuse, or follow-up note..." rows="3"></textarea>
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dialog-actions">
+  <button type="button" matButton class="rounded-button" (click)="close()">Cancel</button>
+  <button type="button" matButton="filled" class="rounded-button" [disabled]="isSaving()" (click)="save()">{{ isSaving() ? 'Adding...' : 'Add Note' }}</button>
+</mat-dialog-actions>

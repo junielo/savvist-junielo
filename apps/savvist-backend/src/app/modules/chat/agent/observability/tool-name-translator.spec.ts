@@ -13,6 +13,11 @@ describe('ToolNameTranslator', () => {
 
   it('should translate proposal tools correctly', () => {
     expect(translateToolName('propose_wishlist_swap')).toBe('Proposing wishlist priority swap');
+    expect(translateToolName('list_reminders')).toBe('Listing reminders');
+    expect(translateToolName('propose_reminder')).toBe('Drafting new reminder');
+    expect(translateToolName('propose_reminder_reschedule')).toBe('Proposing reminder reschedule');
+    expect(translateToolName('propose_reminder_payment')).toBe('Proposing reminder payment recording');
+    expect(translateToolName('propose_reminder_note')).toBe('Proposing reminder note addition');
   });
 
   it('should provide fallback for unmapped tools using snake_case or camelCase', () => {

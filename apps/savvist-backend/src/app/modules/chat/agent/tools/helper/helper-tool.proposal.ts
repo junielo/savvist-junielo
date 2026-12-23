@@ -68,12 +68,34 @@ export function proposeWishlistSwapHelper(item1NameOrArgs: string | { item1Name:
   };
 }
 
-export function proposeReminderHelper(message: string, dueAt: string) {
+export function proposeReminderHelper(
+  args:
+    | {
+        message: string;
+        dueAt: string;
+        type?: 'payable' | 'receivable';
+        amount?: number;
+        counterparty?: string;
+        note?: string;
+      }
+    | string,
+  dueAt?: string,
+) {
+  const message = typeof args === 'string' ? args : args.message;
+  const due = typeof args === 'string' ? dueAt! : args.dueAt;
+  const type = typeof args === 'string' ? undefined : args.type;
+  const amount = typeof args === 'string' ? undefined : args.amount;
+  const counterparty = typeof args === 'string' ? undefined : args.counterparty;
+  const note = typeof args === 'string' ? undefined : args.note;
   return {
     intent: 'manage_reminder',
     slots: {
       message,
-      dueAt,
+      dueAt: due,
+      type,
+      amount,
+      counterparty,
+      note,
     },
   };
 }
@@ -90,6 +112,27 @@ export function proposeReminderUpdateHelper(args: {
   return {
     intent: 'manage_reminder',
     slots: { action: 'update', ...args },
+  };
+}
+
+export function proposeReminderRescheduleHelper(args: { targetTitle: string; dueAt: string; note?: string }) {
+  return {
+    intent: 'manage_reminder',
+    slots: { action: 'reschedule', ...args },
+  };
+}
+
+export function proposeReminderPaymentHelper(args: { targetTitle: string; amount: number; date?: string }) {
+  return {
+    intent: 'manage_reminder',
+    slots: { action: 'payment', ...args },
+  };
+}
+
+export function proposeReminderNoteHelper(args: { targetTitle: string; note: string }) {
+  return {
+    intent: 'manage_reminder',
+    slots: { action: 'note', ...args },
   };
 }
 
@@ -124,8 +167,8 @@ export function proposeForgetMemoryHelper(args: { key?: string; forgetAll?: bool
     intent: 'manage_memory',
     slots: {
       action: 'forget',
-      ...(args.key ? { key: args.key } : {}),
-      forgetAll: Boolean(args.forgetAll),
+      key: args.key,
+      forgetAll: args.forgetAll ?? false,
     },
   };
 }

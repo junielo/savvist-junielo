@@ -16,7 +16,7 @@ Database design for the Savvist personal finance tracker (NestJS + Mongoose + Mo
 
 **Revision note 7:** two collections are added. `reminders` (4.11) holds money owed to the user, expected payments and custom reminders. `agentMemories` (4.12) holds the cross-conversation memory that `memory.tool.ts` manages, so it is no longer deferred. Relative dates ("next month", "after 2 weeks") are resolved in `users.timeZone` (4.1). A wishlist priority swap is one confirmed action (4.5, section 8). The assistant's safe-to-spend rules are pure functions defined in section 7.1. The "am I spending too much" check is conversational only (4.8). The defaults for reminder delivery (in-app only), the single-slot `priority`, the safe-to-spend constants and memory saves are confirmed.
 
-**Revision note 8:** `wishlistContexts` (4.13) is added to group wishlist items into project/bundle contexts (such as PC builds). `wishlistItems` (4.5) adds `contextId`, `category`, `quantity`, `minPrice`, `maxPrice`, `condition`, `priceCheckedAt`, and `sources`, and scopes its partial unique index to `{ userId: 1, contextId: 1, priority: 1 }` for `asap` and `priority` while `status = pending`. Expenses support `pending-payables` queries and `markAsPaid` logging (`recordLogs.action = 'paid'`). `reminders` and `agentMemories` remain planned schemas (not yet implemented as NestJS modules).
+**Revision note 8:** `wishlistContexts` (4.13) is added to group wishlist items into project/bundle contexts (such as PC builds). `wishlistItems` (4.5) adds `contextId`, `category`, `quantity`, `minPrice`, `maxPrice`, `condition`, `priceCheckedAt`, and `sources`, and scopes its partial unique index to `{ userId: 1, contextId: 1, priority: 1 }` for `asap` and `priority` while `status = pending`. Expenses support `pending-payables` queries and `markAsPaid` logging (`recordLogs.action = 'paid'`). `reminders` and `agentMemories` are fully implemented as NestJS modules and Angular features supporting payables, receivables, scheduled date histories, partial payments, and notes.
 
 ---
 
@@ -45,7 +45,7 @@ Database design for the Savvist personal finance tracker (NestJS + Mongoose + Mo
 | `conversations` | Chat right panel | Saved chat threads |
 | `messages` | Chat thread | Individual chat messages |
 | `dailyMetrics` | Dashboard cards, gauges and line chart | Saved Total Fund, Actual Cash, Health and Growth, one row per day |
-| `reminders` | AI chat (planned) | Reminders to collect money owed to the user, expected payments, and custom reminders (4.11) |
+| `reminders` | Reminders page & AI chat | Reminders module (Payables and Receivables, scheduled dates history, partial payments, notes) (4.11) |
 | `agentMemories` | AI chat (planned) | Small saved preferences that carry across conversations (4.12) |
 | `checkpoints` | AI chat (no direct UI) | LangGraph graph state snapshots per conversation. Library-managed (4.10). |
 | `checkpoint_writes` | AI chat (no direct UI) | LangGraph pending writes tied to a checkpoint. Library-managed (4.10). |
@@ -413,53 +413,30 @@ Rules:
 - **Deleting a thread:** `deleteThread(threadId)` removes all checkpoints and writes for one thread. It is called only from the conversation delete endpoint, because renaming and deleting chats are UI actions (the assistant has no tool for them).
 - **Cross-conversation memory** is not stored in these collections. Saved preferences live in `agentMemories` (4.12).
 
-### 4.11 `reminders` *(planned)*
+### 4.11 `reminders`
 
-> [!NOTE]
-> Designed schema below; no NestJS `reminders` module or Mongoose schema exists in `apps/savvist-backend` yet.
-
-Reminders created through the chat: money owed to the user, a payment the user is expecting, or any other reminder. One document per reminder.
+Reminders created through the app UI or AI chat: money the user owes (**Payable**) or money owed to the user (**Receivable**), including scheduled date history, partial payment transactions, notes, and statuses (`pending`, `done`, `cancelled`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `_id` | ObjectId | yes | |
 | `userId` | ObjectId | yes | |
-| `title` | string | yes | 1 to 100 chars. For example "Ask Juan to pay back the loan". |
-| `kind` | string enum | yes | `collect_debt` (someone owes the user), `expected_income` (a payment the user is waiting for), `custom`. Default `custom`. |
-| `amount` | number | no | `> 0`. The money involved, if any. |
-| `counterparty` | string | no | 1 to 60 chars. A first name or label only ("Juan", "Freelance client"). No contact details. |
-| `remindOn` | string | yes | Calendar day, `YYYY-MM-DD`, in the user's time zone. |
-| `status` | string enum | yes | `pending` or `done`. Default `pending`. |
-| `completedAt` | Date | no | Set when `status` becomes `done`. Cleared if set back to `pending`. |
-| `note` | string | no | Up to 200 chars. |
+| `description` | string | yes | 1 to 200 chars. What the commitment is for. |
+| `counterparty` | string | no | Optional person or counterparty name. |
+| `amount` | number | yes | `> 0`. Total monetary value. |
+| `type` | string enum | yes | `payable` or `receivable`. |
+| `status` | string enum | yes | `pending`, `done`, or `cancelled`. Default `pending`. |
+| `scheduledDates` | Date[] | yes | Chronological list of scheduled dates (preserves reschedule history). |
+| `scheduledDate` | Date | yes | Active/current due date (synced with the latest scheduled date). |
+| `partialPayments` | Array | yes | List of partial payment items (`_id`, `amount`, `date`). |
+| `notes` | Array | yes | List of note items (`_id`, `text`, `createdAt`). |
+| `completedAt` | Date | no | Set when status becomes `done`. |
 | `createdAt`, `updatedAt` | Date | yes | |
 
-Example:
-
-```json
-{
-  "_id": "665f1c2a9b1e8a0012a2a001",
-  "userId": "665f1c2a9b1e8a0012a1b001",
-  "title": "Ask Juan to pay back the loan",
-  "kind": "collect_debt",
-  "amount": 2000,
-  "counterparty": "Juan",
-  "remindOn": "2026-12-04",
-  "status": "pending",
-  "createdAt": "2026-11-04T02:10:00.000Z",
-  "updatedAt": "2026-11-04T02:10:00.000Z"
-}
-```
-
 Rules:
-- A reminder is a note with a date. It does not move money. Money owed to the user and expected payments are **not** counted in Total Fund, Actual Cash, Health, Growth or Today's Allowance. Marking a reminder `done` changes no balance. The user enters the money received as a normal balance in Add Amounts, which is logged as usual.
-- `remindOn` must be today or later in `users.timeZone` when the reminder is created or its date is changed. A past date is rejected.
-- **Relative dates.** The assistant turns what the user said into one `YYYY-MM-DD` date in `users.timeZone` and shows the exact date in the confirmation. "After n days" adds n days. "After n weeks" adds 7n days. "After n months" and "next month" keep the same day of the month and move to the month's last day when it is shorter (Jan 31 plus 1 month is Feb 28 or 29), the same end-of-month rule as expenses (4.4). An exact date is used as given. A vague phrase ("soon", "later") makes the assistant ask. Example for today = 2026-11-04: "next month" gives 2026-12-04 and "after 2 weeks" gives 2026-11-18.
-- A reminder needs only a title, a kind and a date. When the user says someone borrowed an amount, `amount` and `counterparty` are filled from the message.
-- Overdue is derived, not stored: `status = pending` and `remindOn` is before today.
-- Reminders create no `recordLogs` entry, because they are not financial events.
-- Create, edit, complete and delete go through the same confirm turn as every other assistant write (4.8).
-- **Delivery (in-app only, confirmed).** This collection stores reminders but nothing sends them. A reminder is due when `remindOn` is today or earlier. `GET /api/reminders/due` returns the due and overdue ones, and the assistant lists them when asked and at the first message of a new conversation. Push or email delivery would need a scheduler and is deferred.
+- Reminders are completely independent of daily balances and **never affect Actual Cash, Total Fund, Today's Allowance, Financial Health, Growth, or Daily Metrics**.
+- Rejects past scheduled dates on create or reschedule.
+- Fully implemented as a NestJS backend module (`/api/reminders`) and an Angular feature (`features/reminders`) with AI assistant tool integration.
 
 ### 4.12 `agentMemories` *(planned)*
 

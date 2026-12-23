@@ -1,0 +1,38 @@
+<div class="dialog-header">
+  <h2 mat-dialog-title class="dialog-title">Reschedule Reminder</h2>
+  <button
+    type="button"
+    matIconButton
+    (click)="close()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content class="dialog-content">
+  @if (errorMessage()) {
+    <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
+      {{ errorMessage() }}
+    </div>
+  }
+  <div style="margin-bottom: 16px; font-size: 14px; color: var(--mat-sys-on-surface-variant);">
+    Current Due Date: <strong>{{ reminder.scheduledDate | date:'mediumDate' }}</strong>
+  </div>
+  <form [formGroup]="rescheduleForm" class="expense-form">
+    <mat-form-field appearance="fill" class="full-width-field">
+      <mat-label>New Scheduled Date</mat-label>
+      <input matInput type="date" formControlName="scheduledDate" [min]="todayString" />
+    </mat-form-field>
+
+    <mat-form-field appearance="fill" class="full-width-field">
+      <mat-label>Reschedule Reason / Note (Optional)</mat-label>
+      <textarea matInput formControlName="note" placeholder="Why is this being rescheduled?" rows="2"></textarea>
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dialog-actions">
+  <button type="button" matButton class="rounded-button" (click)="close()">Cancel</button>
+  <button type="button" matButton="filled" class="rounded-button" [disabled]="isSaving()" (click)="save()">{{ isSaving() ? 'Rescheduling...' : 'Reschedule' }}</button>
+</mat-dialog-actions>

@@ -20,6 +20,7 @@ export class Shell {
     CHAT: 'chat',
     EXPENSES: 'expenses',
     WISHLIST: 'wishlist',
+    REMINDERS: 'reminders',
     RECORD_LOGS: 'record-logs',
   };
 

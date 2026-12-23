@@ -70,6 +70,9 @@ const TOOL_NAME_MAP: Record<string, string> = {
   propose_wishlist_create: 'Proposing wishlist item creation',
   propose_forget_memory: 'Proposing memory removal',
   propose_reminder_update: 'Proposing reminder update',
+  propose_reminder_reschedule: 'Proposing reminder reschedule',
+  propose_reminder_payment: 'Proposing reminder payment recording',
+  propose_reminder_note: 'Proposing reminder note addition',
   propose_reminder_complete: 'Proposing reminder completion',
   propose_reminder_delete: 'Proposing reminder removal',
 };

@@ -1,0 +1,67 @@
+<div class="dialog-header">
+  <h2 mat-dialog-title class="dialog-title">{{ isEdit ? 'Edit Reminder' : 'Add Reminder' }}</h2>
+  <button
+    type="button"
+    matIconButton
+    (click)="close()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content class="dialog-content">
+  @if (errorMessage()) {
+    <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
+      {{ errorMessage() }}
+    </div>
+  }
+  <form [formGroup]="reminderForm" class="expense-form">
+    <div class="field-col">
+      <div style="font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--mat-sys-on-surface-variant);">Type</div>
+      <app-aria-select
+        class="date-select"
+        [options]="typeOptions"
+        [placeholder]="'Select Type'"
+        [value]="reminderForm.controls.type.value"
+        (valueChange)="onTypeChange($event)"
+      />
+    </div>
+
+    <mat-form-field appearance="fill" class="full-width-field">
+      <mat-label>Description</mat-label>
+      <input matInput type="text" formControlName="description" placeholder="e.g. Lunch split or Loan from John" />
+    </mat-form-field>
+
+    <mat-form-field appearance="fill" class="full-width-field">
+      <mat-label>Counterparty (Optional)</mat-label>
+      <input matInput type="text" formControlName="counterparty" placeholder="e.g. John Doe" />
+    </mat-form-field>
+
+    <div class="amount-date-row">
+      <mat-form-field appearance="fill" class="field-col">
+        <mat-label>Total Amount</mat-label>
+        <input matInput type="number" formControlName="amount" placeholder="0.00" step="0.01" min="0.01" />
+      </mat-form-field>
+
+      @if (!isEdit) {
+        <mat-form-field appearance="fill" class="field-col">
+          <mat-label>Initial Scheduled Date</mat-label>
+          <input matInput type="date" formControlName="initialScheduledDate" [min]="todayString" />
+        </mat-form-field>
+      }
+    </div>
+
+    @if (!isEdit) {
+      <mat-form-field appearance="fill" class="full-width-field">
+        <mat-label>Initial Note (Optional)</mat-label>
+        <textarea matInput formControlName="initialNote" placeholder="Add any details or context..." rows="2"></textarea>
+      </mat-form-field>
+    }
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dialog-actions">
+  <button type="button" matButton class="rounded-button" (click)="close()">Cancel</button>
+  <button type="button" matButton="filled" class="rounded-button" [disabled]="isSaving()" (click)="save()">{{ isSaving() ? 'Saving...' : 'Save' }}</button>
+</mat-dialog-actions>

@@ -28,6 +28,7 @@ import { UsersService } from '../../users/users.service';
 import { AccountEntriesService } from '../../account-entries/account-entries.service';
 import { EntryRecordsService } from '../../entry-records/entry-records.service';
 import { DailyMetricsService } from '../../daily-metrics/daily-metrics.service';
+import { RemindersService } from '../../reminders/reminders.service';
 
 export interface AgentReply {
   reply: string;
@@ -58,6 +59,7 @@ export class AgentService {
     private readonly accountEntriesService: AccountEntriesService,
     private readonly entryRecordsService: EntryRecordsService,
     private readonly dailyMetricsService: DailyMetricsService,
+    private readonly remindersService: RemindersService,
     private readonly jevClient?: JevClient,
     @Optional() productSearchService?: ProductSearchService,
     @Optional() private readonly userContextProvider?: MongooseUserContextProvider,
@@ -73,6 +75,7 @@ export class AgentService {
       accountEntriesService: this.accountEntriesService,
       entryRecordsService: this.entryRecordsService,
       dailyMetricsService: this.dailyMetricsService,
+      remindersService: this.remindersService,
       jevClient: this.jevClient,
       observability: this.observeService,
       productSearchService,

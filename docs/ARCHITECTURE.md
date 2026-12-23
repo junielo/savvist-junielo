@@ -278,6 +278,12 @@ apps/savvist-backend/src/
             │   └── wishlist-context.schema.ts
             └── seed/        # Wishlist seeding service
                 └── wishlist-seeder.service.ts
+        └── reminders/       # Payables and receivables tracking with scheduled dates, partial payments, and notes
+            ├── reminders.controller.ts
+            ├── reminders.module.ts
+            ├── reminders.service.ts
+            ├── dto/         # DTOs (create, update, status, reschedule, payment, note, filter)
+            └── schemas/     # Mongoose schema for reminders
 ```
 
 ### NestJS Backend Architectural Standards

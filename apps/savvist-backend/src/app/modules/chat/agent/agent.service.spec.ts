@@ -21,6 +21,7 @@ import { UsersService } from '../../users/users.service';
 import { AccountEntriesService } from '../../account-entries/account-entries.service';
 import { EntryRecordsService } from '../../entry-records/entry-records.service';
 import { DailyMetricsService } from '../../daily-metrics/daily-metrics.service';
+import { RemindersService } from '../../reminders/reminders.service';
 
 describe('AgentService', () => {
   let service: AgentService;
@@ -56,6 +57,7 @@ describe('AgentService', () => {
         { provide: AccountEntriesService, useValue: { findAll: jest.fn() } },
         { provide: EntryRecordsService, useValue: { findByDate: jest.fn() } },
         { provide: DailyMetricsService, useValue: { getTrend: jest.fn() } },
+        { provide: RemindersService, useValue: { findAll: jest.fn() } },
 
         { provide: ReplyWriter, useValue: { writeReply: jest.fn() } },
         { provide: CapabilityCheckService, useValue: { check: jest.fn().mockResolvedValue({ blocked: false, invalid: false }) } },

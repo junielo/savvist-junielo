@@ -123,6 +123,89 @@ describe('WrappedServiceTools', () => {
     });
   });
 
+  it('should invoke reminder proposal tools successfully', async () => {
+    const tools = getWrappedServiceTools({} as any);
+
+    const reminderTool = tools.find((t) => t.name === 'propose_reminder')!;
+    const rescheduleTool = tools.find((t) => t.name === 'propose_reminder_reschedule')!;
+    const paymentTool = tools.find((t) => t.name === 'propose_reminder_payment')!;
+    const noteTool = tools.find((t) => t.name === 'propose_reminder_note')!;
+
+    const reminderRes = await reminderTool.invoke({ message: 'Pay John', dueAt: '2026-12-31', type: 'payable', amount: 500 });
+    expect(reminderRes).toEqual({
+      intent: 'manage_reminder',
+      slots: {
+        message: 'Pay John',
+        dueAt: '2026-12-31',
+        type: 'payable',
+        amount: 500,
+        counterparty: undefined,
+        note: undefined,
+      },
+    });
+
+    const rescheduleRes = await rescheduleTool.invoke({ targetTitle: 'Pay John', dueAt: '2027-01-15', note: 'Postponed' });
+    expect(rescheduleRes).toEqual({
+      intent: 'manage_reminder',
+      slots: {
+        action: 'reschedule',
+        targetTitle: 'Pay John',
+        dueAt: '2027-01-15',
+        note: 'Postponed',
+      },
+    });
+
+    const paymentRes = await paymentTool.invoke({ targetTitle: 'Pay John', amount: 200, date: '2026-12-30' });
+    expect(paymentRes).toEqual({
+      intent: 'manage_reminder',
+      slots: {
+        action: 'payment',
+        targetTitle: 'Pay John',
+        amount: 200,
+        date: '2026-12-30',
+      },
+    });
+
+    const noteRes = await noteTool.invoke({ targetTitle: 'Pay John', note: 'Called counterparty' });
+    expect(noteRes).toEqual({
+      intent: 'manage_reminder',
+      slots: {
+        action: 'note',
+        targetTitle: 'Pay John',
+        note: 'Called counterparty',
+      },
+    });
+  });
+
+  it('should invoke list_reminders tool successfully with mocked remindersService', async () => {
+    const mockRemindersService = {
+      findAll: jest.fn().mockResolvedValue([
+        {
+          _id: new Types.ObjectId(),
+          description: 'Lend money',
+          amount: 1000,
+          type: 'receivable',
+          status: 'pending',
+          remainingAmount: 1000,
+          partialPayments: [],
+          scheduledDates: [new Date('2026-12-31')],
+          scheduledDate: new Date('2026-12-31'),
+          notes: [],
+        },
+      ]),
+    } as any;
+
+    const tools = getWrappedServiceTools({ remindersService: mockRemindersService } as any);
+    const listRemindersTool = tools.find((t) => t.name === 'list_reminders')!;
+    const res = await listRemindersTool.invoke(
+      { status: 'pending' },
+      { configurable: { userId: '507f1f77bcf86cd799439011' } }
+    );
+    expect(res).toBeDefined();
+    expect(res.count).toBe(1);
+    expect(res.totalReceivableRemaining).toBe(1000);
+  });
+
   it('should invoke delete_expense tool successfully', async () => {
     const mockExpensesService = {
       findAll: jest.fn().mockResolvedValue([{ _id: new Types.ObjectId(), name: 'Rent' }]),

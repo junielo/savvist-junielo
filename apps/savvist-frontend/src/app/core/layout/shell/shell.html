@@ -25,6 +25,12 @@
         }
         Wishlist
       </button>
+      <button type="button" matButton (click)="NavSelected(SELECTED_NAV.REMINDERS)">
+        @if (router.url.includes(SELECTED_NAV.REMINDERS)) {
+          <mat-icon>navigate_next</mat-icon>
+        }
+        Reminders
+      </button>
       <button type="button" matButton (click)="NavSelected(SELECTED_NAV.RECORD_LOGS)">
         @if (router.url.includes(SELECTED_NAV.RECORD_LOGS)) {
           <mat-icon>navigate_next</mat-icon>

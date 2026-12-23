@@ -47,6 +47,13 @@ export const routes: Routes = [
             (m) => m.WISHLIST_ROUTES,
           ),
       },
+      {
+        path: 'reminders',
+        loadChildren: () =>
+          import('./features/reminders/reminders.routes').then(
+            (m) => m.REMINDERS_ROUTES,
+          ),
+      },
     ],
   },
   { path: '**', redirectTo: 'dashboard' },

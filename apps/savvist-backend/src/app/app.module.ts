@@ -8,6 +8,7 @@ import { AccountEntriesModule } from './modules/account-entries/account-entries.
 import { EntryRecordsModule } from './modules/entry-records/entry-records.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
+import { RemindersModule } from './modules/reminders/reminders.module';
 import { RecordLogsModule } from './modules/record-logs/record-logs.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DailyMetricsModule } from './modules/daily-metrics/daily-metrics.module';
@@ -32,6 +33,7 @@ import { validateEnv } from './config/env.validation';
     EntryRecordsModule,
     ExpensesModule,
     WishlistModule,
+    RemindersModule,
     RecordLogsModule,
     DashboardModule,
     DailyMetricsModule,

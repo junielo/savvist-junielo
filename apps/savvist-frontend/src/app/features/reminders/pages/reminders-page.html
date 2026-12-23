@@ -1,0 +1,88 @@
+<div class="reminders-page-container">
+  <div class="page-header">
+    <div class="header-title-area">
+      <h2>Reminders & Commitments</h2>
+      <p class="subtitle">Track money you owe (Payables) and money owed to you (Receivables).</p>
+    </div>
+    <div class="header-actions">
+      <div class="filter-group">
+        <span class="filter-label">Filter:</span>
+        <mat-button-toggle-group [value]="selectedStatus()" (valueChange)="setStatusFilter($event)">
+          <mat-button-toggle value="all">All</mat-button-toggle>
+          <mat-button-toggle value="pending">Pending</mat-button-toggle>
+          <mat-button-toggle value="done">Done</mat-button-toggle>
+          <mat-button-toggle value="cancelled">Cancelled</mat-button-toggle>
+        </mat-button-toggle-group>
+      </div>
+      <button mat-flat-button color="primary" (click)="openAddDialog('payable')">
+        <mat-icon>add</mat-icon> Add Reminder
+      </button>
+    </div>
+  </div>
+
+  @if (isLoading()) {
+    <div class="loading-state">
+      <p>Loading reminders...</p>
+    </div>
+  } @else {
+    <div class="columns-container">
+      <!-- Payables Column -->
+      <div class="column payables-column">
+        <div class="column-header">
+          <div class="column-title-area">
+            <h3>Payables</h3>
+            <span class="count-badge">{{ filteredPayables().length }}</span>
+          </div>
+          <div class="column-header-right">
+            <span class="column-total">Remaining: {{ totalPayableRemaining() | currency }}</span>
+            <button mat-stroked-button color="warn" class="quick-add-btn" (click)="openAddDialog('payable')">
+              <mat-icon>add</mat-icon> Add Payable
+            </button>
+          </div>
+        </div>
+
+        <div class="column-body">
+          @if (filteredPayables().length === 0) {
+            <div class="empty-column">
+              <mat-icon>assignment_turned_in</mat-icon>
+              <p>No payables found for this filter.</p>
+            </div>
+          } @else {
+            @for (reminder of filteredPayables(); track reminder.id) {
+              <app-reminder-card [reminder]="reminder"></app-reminder-card>
+            }
+          }
+        </div>
+      </div>
+
+      <!-- Receivables Column -->
+      <div class="column receivables-column">
+        <div class="column-header">
+          <div class="column-title-area">
+            <h3>Receivables</h3>
+            <span class="count-badge">{{ filteredReceivables().length }}</span>
+          </div>
+          <div class="column-header-right">
+            <span class="column-total">Remaining: {{ totalReceivableRemaining() | currency }}</span>
+            <button mat-stroked-button color="primary" class="quick-add-btn" (click)="openAddDialog('receivable')">
+              <mat-icon>add</mat-icon> Add Receivable
+            </button>
+          </div>
+        </div>
+
+        <div class="column-body">
+          @if (filteredReceivables().length === 0) {
+            <div class="empty-column">
+              <mat-icon>task_alt</mat-icon>
+              <p>No receivables found for this filter.</p>
+            </div>
+          } @else {
+            @for (reminder of filteredReceivables(); track reminder.id) {
+              <app-reminder-card [reminder]="reminder"></app-reminder-card>
+            }
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>

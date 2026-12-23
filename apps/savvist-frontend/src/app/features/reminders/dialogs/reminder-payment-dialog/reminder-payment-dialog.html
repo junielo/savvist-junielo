@@ -1,0 +1,38 @@
+<div class="dialog-header">
+  <h2 mat-dialog-title class="dialog-title">Record Partial Payment</h2>
+  <button
+    type="button"
+    matIconButton
+    (click)="close()"
+    aria-label="Close dialog"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content class="dialog-content">
+  @if (errorMessage()) {
+    <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
+      {{ errorMessage() }}
+    </div>
+  }
+  <div style="margin-bottom: 16px; font-size: 14px; color: var(--mat-sys-on-surface-variant);">
+    Remaining Balance: <strong>{{ reminder.remainingAmount | currency }}</strong> (Total: {{ reminder.amount | currency }})
+  </div>
+  <form [formGroup]="paymentForm" class="expense-form">
+    <mat-form-field appearance="fill" class="full-width-field">
+      <mat-label>Payment Amount</mat-label>
+      <input matInput type="number" formControlName="amount" placeholder="0.00" step="0.01" min="0.01" [max]="reminder.remainingAmount" />
+    </mat-form-field>
+
+    <mat-form-field appearance="fill" class="full-width-field">
+      <mat-label>Payment Date</mat-label>
+      <input matInput type="date" formControlName="date" />
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dialog-actions">
+  <button type="button" matButton class="rounded-button" (click)="close()">Cancel</button>
+  <button type="button" matButton="filled" class="rounded-button" [disabled]="isSaving()" (click)="save()">{{ isSaving() ? 'Recording...' : 'Record Payment' }}</button>
+</mat-dialog-actions>
