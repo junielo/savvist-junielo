@@ -1,85 +1,146 @@
 <div class="dashboard-container">
+  <!-- 1. Page Welcome Header -->
   <div class="dashboard-header">
     @if (user(); as u) {
-      <span class="user-name">Welcome back, {{ u.displayName }}</span>
+      <h1 class="welcome-heading user-name">Welcome back, {{ u.displayName }}</h1>
     }
+    <p class="welcome-subtitle">Personal financial overview · {{ currentDateFormatted }}</p>
   </div>
 
   @if (summaryError()) {
-    <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
+    <div class="error-banner" role="alert">
       Failed to load dashboard summary.
     </div>
   }
 
-  <!-- Row 1: Three card-computed-amount in a single row -->
+  <!-- 2. Executive KPI Summary Row (3 Cards) -->
   <div class="cards-row">
     <app-card-computed-amount
       [amount]="summary()?.totalFund ?? 0"
-      [subText]="'Total Fund'"
-      [height]="'180px'"
+      [label]="'Total Fund'"
+      [subText]="'Combined balance across accounts'"
+      [variant]="'fund'"
+      [isLoading]="isLoadingSummary()"
+      [currency]="user()?.currency || 'PHP'"
     />
     <app-card-computed-amount
       [amount]="summary()?.actualCash ?? 0"
-      [subText]="'Actual Cash'"
-      [height]="'180px'"
+      [label]="'Actual Cash'"
+      [subText]="'Liquid cash on hand'"
+      [variant]="'cash'"
+      [isLoading]="isLoadingSummary()"
+      [currency]="user()?.currency || 'PHP'"
     />
     <app-card-computed-amount
       [amount]="todaysAllowance()?.allowance ?? 0"
-      [subText]="'Today\'s Allowance'"
-      [height]="'180px'"
+      [label]="'Today\'s Allowance'"
+      [subText]="'Recommended daily spend limit'"
+      [variant]="'allowance'"
+      [isLoading]="isLoadingSummary()"
+      [currency]="user()?.currency || 'PHP'"
     />
   </div>
 
-  <!-- Row 2: Two apex-gauge-label in the next row -->
+  <!-- 3. Financial Health & Growth Rate Gauges Row (2 Cards) -->
   <div class="gauges-row">
     <div class="gauge-card">
       <app-apex-gauge-label
         [value]="(summary()?.health ?? 0) * 100"
-        [label]="'Financial Health'"
-        [height]="300"
+        [label]="'Financial Health Score'"
+        [title]="'Financial Health'"
+        [subtitle]="'Overall stability index'"
+        [statusText]="getHealthStatus(summary()?.health ?? 0)"
+        [fillColor]="'#2563EB'"
+        [isLoading]="isLoadingSummary()"
       />
     </div>
     <div class="gauge-card">
       <app-apex-gauge-label
         [value]="(summary()?.growth ?? 0) * 100"
-        [label]="'Growth Rate'"
-        [height]="300"
+        [label]="'Growth Rate Score'"
+        [title]="'Growth Rate'"
+        [subtitle]="'Asset accumulation pace'"
+        [statusText]="getGrowthStatus(summary()?.growth ?? 0)"
+        [fillColor]="'#10B981'"
+        [isLoading]="isLoadingSummary()"
       />
     </div>
   </div>
 
-  <!-- Row 3: Pending Payables List Section -->
+  <!-- 4. Monthly Balance Trend Card -->
+  <div class="trend-section">
+    <app-apex-line-chart
+      [data]="trend()"
+      [isLoading]="isLoadingTrend()"
+      [error]="trendError()"
+      [currency]="user()?.currency || 'PHP'"
+    />
+  </div>
+
+  <!-- 5. Pending Payables Action Panel -->
   <div class="pending-payables-section">
-    <div class="section-header">
-      <h2>Pending Payables</h2>
-    </div>
-
-    @if (pendingPayablesError()) {
-      <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
-        Failed to load pending payables.
-      </div>
-    }
-
     <div class="payables-card">
+      <div class="payables-header">
+        <div>
+          <h2 class="payables-title">Pending Payables</h2>
+          <p class="payables-subtitle">Upcoming and overdue bills for this cycle</p>
+        </div>
+        <div class="payables-summary-pill tabular-nums">
+          {{ pendingPayables().length }} pending · {{ pendingTotal() | currency:(user()?.currency || 'PHP'):'symbol':'1.2-2' }}
+        </div>
+      </div>
+
+      @if (pendingPayablesError()) {
+        <div class="error-banner" role="alert">
+          Failed to load pending payables.
+        </div>
+      }
+
       @if (isLoadingPendingPayables()) {
-        <div class="loading-state">Loading pending payables...</div>
+        <div class="skeleton-list">
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+        </div>
       } @else if (pendingPayables().length === 0) {
-        <div class="empty-state">No pending payables.</div>
+        <div class="empty-state">
+          <div class="empty-icon-badge">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </div>
+          <p class="empty-text">All caught up — no pending payables right now.</p>
+        </div>
       } @else {
         <ul class="payables-list">
           @for (payable of pendingPayables(); track payable.id) {
             <li class="payable-item">
               <div class="payable-info">
                 <span class="payable-name">{{ payable.name }}</span>
-                <span class="payable-details">
-                  Due: {{ formatDate(payable.dueDate) }} <span class="days-remaining">{{ getDaysRemaining(payable.dueDate) }}</span> | Amount: {{ payable.amount | currency:'PHP':'symbol' }}
-                  <span class="status-badge" [class.past-due]="payable.status === 'past_due'">
-                    {{ payable.status === 'past_due' ? 'Past Due' : 'Incoming' }}
+                <span class="payable-meta tabular-nums">
+                  Due {{ formatDate(payable.dueDate) }} · {{ getDaysRemaining(payable.dueDate) }}
+                  <span class="status-inline" [class.past-due]="payable.status === 'past_due'">
+                    @if (payable.status === 'past_due') {
+                      <svg class="warning-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                      </svg>
+                      Past Due
+                    } @else {
+                      Incoming
+                    }
                   </span>
                 </span>
               </div>
               <div class="payable-action">
-                <button type="button" class="done-btn" (click)="onMarkDone(payable.id)">Done</button>
+                <span class="payable-amount tabular-nums">{{ payable.amount | currency:(user()?.currency || 'PHP'):'symbol':'1.2-2' }}</span>
+                <button type="button" class="mark-paid-btn done-btn" (click)="onMarkDone(payable.id)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  Mark Paid
+                </button>
               </div>
             </li>
           }
@@ -87,3 +148,4 @@
       }
     </div>
   </div>
+</div>

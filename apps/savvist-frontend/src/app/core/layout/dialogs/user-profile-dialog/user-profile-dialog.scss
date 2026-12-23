@@ -1,23 +1,26 @@
 :host {
   display: block;
+  width: min(540px, calc(100vw - 32px));
 }
 
 .dialog-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px 8px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--savvist-divider, #F1F5F9);
 }
 
 .dialog-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 18px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.3;
+  color: var(--savvist-text-primary, #0F172A);
 }
 
 .dialog-content {
-  padding: 16px 24px;
+  padding: 20px 24px;
   display: flex;
   flex-direction: column;
 }
@@ -37,12 +40,12 @@
 .payday-row {
   display: flex;
   flex-direction: row;
-  gap: 32px;
+  gap: 16px;
   width: 100%;
 
-  @media (max-width: 600px) {
+  @media (max-width: 560px) {
     flex-direction: column;
-    gap: 32px;
+    gap: 16px;
     align-items: stretch;
   }
 }
@@ -60,18 +63,36 @@
   margin-top: 4px;
 }
 
+.error-message {
+  padding: 10px 14px;
+  border-radius: var(--savvist-radius-sm, 8px);
+  background-color: var(--savvist-danger-surface, #FEF2F2);
+  border: 1px solid var(--savvist-danger-border, #FECACA);
+  color: var(--savvist-danger-text, #B91C1C);
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
-  padding: 16px 24px 20px;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--savvist-divider, #F1F5F9);
   margin: 0;
+  background: #FFFFFF;
 }
 
 .rounded-button {
-  border-radius: 9999px !important;
-  --mat-button-corner-radius: 9999px;
-  padding-left: 20px !important;
-  padding-right: 20px !important;
-  min-width: 88px;
+  border-radius: 10px !important;
+  --mat-button-corner-radius: 10px;
+  height: 40px !important;
+  padding: 0 18px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+
+button[matButton="filled"] {
+  background-color: var(--savvist-primary, #2563EB) !important;
+  color: #FFFFFF !important;
 }

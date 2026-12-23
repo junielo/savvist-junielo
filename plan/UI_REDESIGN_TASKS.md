@@ -99,7 +99,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 1: Global Design Tokens, Typography & Surface Foundation
+## [DONE] Task 1: Global Design Tokens, Typography & Surface Foundation
 
 ### What to Implement
 - Define Savvist's global CSS custom properties for the full color palette, typography scale, spacing scale, border-radius scale, border colors, subtle shadows, focus-visible ring, and transition timing matching the **Design System Specification**.
@@ -118,7 +118,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 2: Responsive App Shell (Sidebar Navigation & Top Bar)
+## [DONE] Task 2: Responsive App Shell (Sidebar Navigation & Top Bar)
 
 ### What to Implement
 - Redesign the **Left Navigation Sidebar**:
@@ -146,7 +146,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 3: Shared Dialogs, Form Controls & Global Modals Redesign
+## [DONE] Task 3: Shared Dialogs, Form Controls & Global Modals Redesign
 
 ### What to Implement
 - Standardize the visual styling of Savvist's shared dialog shell, shared confirmation/alert dialog (`SharedDialog`), custom accessible select control (`aria-select`), and the two global top-bar dialogs (`Add Amounts / Create Entry` dialog and `Base Salary / User Profile` dialog):
@@ -167,7 +167,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 4: Dashboard Redesign — Page Header, KPI Summary Cards & Financial Gauges
+## [DONE] Task 4: Dashboard Redesign — Page Header, KPI Summary Cards & Financial Gauges
 
 ### What to Implement
 - Redesign the top two tiers of the **Dashboard Page** inside a centered responsive container (`max-width: 1240px`, padding `24px 32px` desktop / `20px 24px` tablet / `16px` mobile, vertical section gap `24px`):
@@ -200,7 +200,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 5: Dashboard Redesign — Monthly Balance Trend & Pending Payables Panel
+## [DONE] Task 5: Dashboard Redesign — Monthly Balance Trend & Pending Payables Panel
 
 ### What to Implement
 - **1. Monthly Balance Trend Card (Row 3 of Dashboard):**
@@ -224,7 +224,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 6: Expenses Module Redesign (Unified Non-Split Card List & Compact Month Labels)
+## [DONE] Task 6: Expenses Module Redesign (Unified Non-Split Card List & Compact Month Labels)
 
 ### What to Implement
 - Redesign the **Expenses Page**, **Expense List Item Card**, and **Expense Add/Edit Dialog** using the sleek, modern Reminders-inspired visual language — strictly as a **single unified non-split list** (do **not** split into multiple columns):
@@ -269,7 +269,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 7: Wishlist Module Redesign (Shared Unified Non-Split Card List)
+## [DONE] Task 7: Wishlist Module Redesign (Shared Unified Non-Split Card List)
 
 ### What to Implement
 - Redesign the **Wishlist Page**, **Wishlist Item Card**, and **Wishlist Add/Edit Dialog** so they share the **exact same layout anatomy, spacing, corner radii, toolbar, summary strip, and card geometry** as the redesigned Expenses module — strictly as a **single unified non-split list** (do **not** split into multiple columns):
@@ -311,7 +311,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 8: Chat & Record Logs Pages Redesign
+## [DONE] Task 8: Chat & Record Logs Pages Redesign
 
 ### What to Implement
 - **1. Chat Workspace Redesign:**
@@ -345,7 +345,7 @@ Every task in this plan must adhere to the exact visual tokens, measurements, an
 
 ---
 
-## Task 9: Authentication Pages Redesign & Full Cross-Viewport Polish
+## [DONE] Task 9: Authentication Pages Redesign & Full Cross-Viewport Polish
 
 ### What to Implement
 - **1. Authentication Pages Redesign (`Sign In`, `Create Account`, `Forgot Password`, `Confirm Email`, `Reset Password`):**

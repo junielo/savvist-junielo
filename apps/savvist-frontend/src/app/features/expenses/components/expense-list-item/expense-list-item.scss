@@ -1,50 +1,133 @@
-.item-container {
-  background-color: rgb(181, 222, 255);
-  width: 100%;
-  padding: 20px 40px;
+.expense-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: row;
-  gap: 15px;
   align-items: center;
-}
+  justify-content: space-between;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
 
-.month-container {
-  background-color: rgb(230, 230, 230);
-  border-radius: 50%;
-  width: 35px;
-  height: 35px;
-  color: black;
-  margin-right: 10px;
-  &.active {
-    background-color: rgb(87, 126, 255);
-    color: rgb(230, 233, 255);
+  &:hover {
+    border-color: #CBD5E1;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  }
+
+  @media (max-width: 640px) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 16px;
   }
 }
 
-.center-item {
+.card-left {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: 16px;
+
+  @media (max-width: 640px) {
+    margin-right: 0;
+  }
+}
+
+.expense-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #0F172A;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expense-meta {
+  display: flex;
   align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: #64748B;
+  flex-wrap: wrap;
 }
 
-.circular-icon-button {
-  display: flex !important;
-  justify-content: center !important;
-  align-items: center !important;
-  padding: 0 !important;
-
-  // 💡 CRITICAL: Force a perfect square aspect ratio
-  width: 36px !important;
-  height: 36px !important;
-  min-width: 36px !important; /* Prevents Angular Material from forcing its default minimum width */
-
-  // 💡 CRITICAL: Turns the square into a perfect circle
-  border-radius: 50% !important;
+.dot {
+  color: #94A3B8;
 }
 
-.small-icon {
-  font-size: 16px !important;
-  width: 16px !important;
-  height: 16px !important;
-  font-variation-settings: 'opsz' 16 !important;
+.status-active {
+  color: #15803D;
+  font-weight: 500;
+}
+
+.status-off {
+  color: #64748B;
+  font-weight: 500;
+}
+
+.card-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+
+  @media (max-width: 640px) {
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 1px solid #F1F5F9;
+  }
+}
+
+.expense-amount {
+  font-size: 16px;
+  font-weight: 600;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.action-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 150ms ease;
+  background: transparent;
+}
+
+.edit-btn {
+  border: 1px solid #E2E8F0;
+  color: #475569;
+  background-color: #FFFFFF;
+
+  &:hover {
+    background-color: #F8FAFC;
+    color: #0F172A;
+    border-color: #CBD5E1;
+  }
+}
+
+.delete-btn {
+  border: 1px solid transparent;
+  color: #475569;
+
+  &:hover {
+    background-color: #FEF2F2;
+    color: #B91C1C;
+    border-color: #FECACA;
+  }
 }

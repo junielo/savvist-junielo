@@ -1,13 +1,80 @@
 // Include theming for Angular Material with `mat.theme()`.
-// This Sass mixin will define CSS variables that are used for styling Angular Material
-// components according to the Material 3 design spec.
-// Learn more about theming and how to use it for your application's
-// custom components at https://material.angular.dev/guide/theming
 @use '@angular/material' as mat;
+
+:root {
+  // Color Palette (60–30–10 Light Finance Theme)
+  --savvist-canvas: #F8FAFC;
+  --savvist-surface: #FFFFFF;
+  --savvist-surface-secondary: #F1F5F9;
+  --savvist-surface-sidebar: #F4F7FE;
+  --savvist-surface-hover: #F8FAFC;
+  --savvist-surface-hover-tint: #EFF6FF;
+
+  --savvist-border: #E2E8F0;
+  --savvist-divider: #F1F5F9;
+  --savvist-border-hover: #CBD5E1;
+
+  --savvist-text-primary: #0F172A;
+  --savvist-text-secondary: #475569;
+  --savvist-text-muted: #64748B;
+  --savvist-text-disabled: #94A3B8;
+
+  --savvist-primary: #2563EB;
+  --savvist-primary-hover: #1D4ED8;
+  --savvist-primary-active: #1E40AF;
+  --savvist-primary-soft: #EFF6FF;
+  --savvist-primary-border: #BFDBFE;
+  --savvist-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.18);
+
+  --savvist-success-text: #15803D;
+  --savvist-success-icon: #16A34A;
+  --savvist-success-surface: #F0FDF4;
+  --savvist-success-border: #BBF7D0;
+
+  --savvist-warning-text: #B45309;
+  --savvist-warning-icon: #D97706;
+  --savvist-warning-surface: #FFFBEB;
+  --savvist-warning-border: #FDE68A;
+
+  --savvist-danger-text: #B91C1C;
+  --savvist-danger-icon: #DC2626;
+  --savvist-danger-surface: #FEF2F2;
+  --savvist-danger-border: #FECACA;
+
+  // Typography
+  --savvist-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  // Spacing Scale (4px base)
+  --savvist-space-1: 4px;
+  --savvist-space-2: 8px;
+  --savvist-space-3: 12px;
+  --savvist-space-4: 16px;
+  --savvist-space-5: 20px;
+  --savvist-space-6: 24px;
+  --savvist-space-8: 32px;
+
+  // Corner Radius Scale
+  --savvist-radius-sm: 8px;
+  --savvist-radius-md: 10px;
+  --savvist-radius-lg: 12px;
+  --savvist-radius-xl: 14px;
+  --savvist-radius-dialog: 16px;
+  --savvist-radius-full: 9999px;
+
+  // Elevation & Shadows
+  --savvist-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --savvist-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --savvist-shadow-lg: 0 10px 30px -12px rgba(15, 23, 42, 0.10);
+  --savvist-shadow-dialog: 0 20px 40px -12px rgba(15, 23, 42, 0.18);
+
+  // Motion
+  --savvist-transition: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
 
 html {
   height: 100%;
   overflow: hidden;
+  font-family: var(--savvist-font-sans);
   @include mat.theme(
     (
       color: (
@@ -21,20 +88,12 @@ html {
 }
 
 body {
-  // Default the application to a light color theme. This can be changed to
-  // `dark` to enable the dark color theme, or to `light dark` to defer to the
-  // user's system settings.
   color-scheme: light;
-
-  // Set a default background, font and text colors for the application using
-  // Angular Material's system-level CSS variables. Learn more about these
-  // variables at https://material.angular.dev/guide/system-variables
-  // background-color: var(--mat-sys-surface);
-  background-color: black;
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-medium);
-
-  // Reset the user agent margin.
+  background-color: var(--savvist-canvas);
+  color: var(--savvist-text-primary);
+  font-family: var(--savvist-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
   margin: 0;
   height: 100%;
   overflow: hidden;
@@ -46,6 +105,90 @@ body {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+// Global Custom Scrollbars
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--savvist-border-hover);
+  border-radius: var(--savvist-radius-full);
+
+  &:hover {
+    background: var(--savvist-text-muted);
+  }
+}
+
+// Global Focus-Visible Outline
+*:focus-visible {
+  outline: none;
+  box-shadow: var(--savvist-focus-ring);
+  border-color: var(--savvist-primary) !important;
+}
+
+// Tabular Numerals Utility
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+// Reusable Subtle Error Banner
+.savvist-error-banner {
+  background-color: var(--savvist-danger-surface);
+  border: 1px solid var(--savvist-danger-border);
+  color: var(--savvist-danger-text);
+  border-radius: var(--savvist-radius-md);
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+// Skeleton Shimmer Animation
+@keyframes savvistShimmer {
+  0% {
+    background-position: -200px 0;
+  }
+  100% {
+    background-position: calc(200px + 100%) 0;
+  }
+}
+
+.savvist-skeleton {
+  background: linear-gradient(90deg, var(--savvist-surface-secondary) 25%, var(--savvist-border) 50%, var(--savvist-surface-secondary) 75%);
+  background-size: 200px 100%;
+  animation: savvistShimmer 1.5s infinite;
+  border-radius: var(--savvist-radius-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .savvist-skeleton {
+    animation: none;
+    background: var(--savvist-border);
+  }
+}
+
+// Material Button & Form Field Baselines
+.mat-mdc-button-base {
+  border-radius: var(--savvist-radius-md) !important;
+  white-space: nowrap !important;
+  font-family: var(--savvist-font-sans) !important;
+}
+
+.mat-mdc-form-field {
+  font-family: var(--savvist-font-sans) !important;
+}
+
+.mat-mdc-text-field-wrapper {
+  border-radius: var(--savvist-radius-md) !important;
 }
 
 .chat-md {
@@ -63,14 +206,14 @@ body {
 
   hr {
     border: 0;
-    border-top: 1px solid var(--mat-sys-outline, rgba(128, 128, 128, 0.3));
+    border-top: 1px solid var(--savvist-border);
     margin: 1em 0;
   }
 
   code {
     padding: 0.1em 0.35em;
     border-radius: 4px;
-    background: var(--mat-sys-surface-container, rgba(128, 128, 128, 0.15));
+    background: var(--savvist-surface-secondary);
     font-size: 0.9em;
   }
 
@@ -78,28 +221,27 @@ body {
     overflow-x: auto;
     padding: 0.75em;
     border-radius: 8px;
-    background: var(--mat-sys-surface-container, rgba(128, 128, 128, 0.12));
+    background: var(--savvist-surface-secondary);
   }
   pre code { padding: 0; background: none; }
 
   blockquote {
     margin: 0 0 0.75em;
     padding-left: 0.75em;
-    border-left: 3px solid var(--mat-sys-outline, rgba(128, 128, 128, 0.4));
+    border-left: 3px solid var(--savvist-border-hover);
   }
 
-  a { text-decoration: underline; color: var(--mat-sys-primary, inherit); }
+  a { text-decoration: underline; color: var(--savvist-primary); }
 
-  /* Agent Reasoning & Steps accordion: compact & subdued so focus stays on the response */
   details {
     margin-bottom: 0.6em;
     padding: 0.35em 0.65em;
     border-radius: 6px;
-    background: var(--mat-sys-surface-container, rgba(128, 128, 128, 0.08));
-    border: 1px solid var(--mat-sys-outline-variant, rgba(128, 128, 128, 0.2));
+    background: var(--savvist-surface-secondary);
+    border: 1px solid var(--savvist-border);
     font-size: 0.78em;
     line-height: 1.4;
-    color: var(--mat-sys-on-surface-variant, #6b7280);
+    color: var(--savvist-text-secondary);
     opacity: 0.78;
     transition: opacity 0.15s ease;
 
@@ -130,8 +272,6 @@ body {
     }
   }
 
-  /* Tables: 10% smaller than 0.9em (0.81em), horizontally scrollable by default,
-     and vertically scrollable when row count > 15 */
   .table-scroll {
     display: block;
     width: 100%;
@@ -160,7 +300,7 @@ body {
       position: sticky;
       top: 0;
       z-index: 1;
-      background: var(--mat-sys-surface-container-high, #eceef1);
+      background: var(--savvist-surface-secondary);
     }
   }
 
@@ -176,7 +316,7 @@ body {
   th, td {
     padding: 0.45em 0.65em;
     text-align: left;
-    border-bottom: 1px solid var(--mat-sys-outline-variant, rgba(128, 128, 128, 0.25));
+    border-bottom: 1px solid var(--savvist-border);
   }
   th {
     font-weight: 600;
@@ -188,11 +328,24 @@ body {
     word-break: normal;
     overflow-wrap: break-word;
   }
-  tbody tr:nth-child(even) td { background: var(--mat-sys-surface-container-low, rgba(128, 128, 128, 0.06)); }
+  tbody tr:nth-child(even) td { background: var(--savvist-surface-secondary); }
 
-  /* marked writes align="right" for the ---: columns */
   th[align="right"], td[align="right"] {
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
 }
+
+// Global Material Dialog Overrides for Design System
+.mat-mdc-dialog-container {
+  border-radius: var(--savvist-radius-dialog, 16px) !important;
+  background-color: var(--savvist-surface, #FFFFFF) !important;
+  box-shadow: var(--savvist-shadow-dialog, 0 20px 40px -12px rgba(15, 23, 42, 0.18)) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.cdk-overlay-backdrop.cdk-overlay-dark-backdrop {
+  background: rgba(15, 23, 42, 0.45) !important;
+}
+

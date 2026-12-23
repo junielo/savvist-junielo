@@ -1,18 +1,44 @@
 <mat-toolbar class="elevated-toolbar">
-  <span>{{ pageTitle() }}</span>
+  <div class="toolbar-left">
+    <button 
+      type="button" 
+      matButton 
+      class="hamburger-btn" 
+      (click)="toggleSidebar.emit()"
+      aria-label="Toggle Sidebar">
+      <mat-icon>menu</mat-icon>
+    </button>
+    <h1 class="page-title">{{ pageTitle() }}</h1>
+  </div>
+
   <span class="example-spacer"></span>
-  @if (user(); as u) {
-    @if (u.isUnemployed) {
-      <button (click)="openUserProfileDialog()" matButton> <mat-icon>edit</mat-icon> <span>Update Salary</span></button>
-    } @else {
-      <button (click)="openUserProfileDialog()" matButton>PHP <span>{{ u.baseSalary | number: '1.2-2' }}</span></button>
+
+  <div class="toolbar-right">
+    @if (user(); as u) {
+      @if (u.isUnemployed) {
+        <button (click)="openUserProfileDialog()" matButton class="salary-btn">
+          <mat-icon>edit</mat-icon>
+          <span class="btn-text">Update Salary</span>
+        </button>
+      } @else {
+        <button (click)="openUserProfileDialog()" matButton class="salary-btn">
+          <span class="currency-prefix">PHP</span>
+          <span class="amount tabular-nums">{{ u.baseSalary | number: '1.2-2' }}</span>
+        </button>
+      }
+    } @else if (isLoading()) {
+      <button matButton disabled class="salary-btn">PHP …</button>
     }
-  } @else if (isLoading()) {
-    <button matButton disabled>PHP …</button>
-  }
-  <button matButton (click)="openAddEntryDialog()">+ Add Amounts</button>
-  <button matButton (click)="openLogoutDialog()" title="Log Out" aria-label="Log Out">
-    <mat-icon>logout</mat-icon>
-    <span>Log Out</span>
-  </button>
+
+    <button matButton class="add-amounts-btn" (click)="openAddEntryDialog()">
+      <mat-icon>add</mat-icon>
+      <span class="full-label">+ Add Amounts</span>
+      <span class="short-label">+ Add</span>
+    </button>
+
+    <button matButton class="logout-btn" (click)="openLogoutDialog()" title="Log Out" aria-label="Log Out">
+      <mat-icon>logout</mat-icon>
+      <span class="logout-text">Log Out</span>
+    </button>
+  </div>
 </mat-toolbar>

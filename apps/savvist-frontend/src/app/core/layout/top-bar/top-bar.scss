@@ -1,10 +1,156 @@
 @use '@angular/material' as mat;
 
 .elevated-toolbar {
-  // Applies a Material shadow level 4 directly to this selector
-  @include mat.elevation(2);
+  display: flex;
+  align-items: center;
+  height: 64px;
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+  border-bottom: 1px solid #E2E8F0;
+  box-shadow: none !important;
+  padding: 0 24px;
+
+  @media (max-width: 639.98px) {
+    height: 56px;
+    padding: 0 16px;
+  }
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  .hamburger-btn {
+    display: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    min-width: 40px;
+    border-radius: 10px;
+    color: #475569;
+
+    @media (max-width: 1023.98px) {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    &:hover {
+      background-color: #F1F5F9;
+      color: #0F172A;
+    }
+  }
+
+  .page-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: #0F172A;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    @media (max-width: 639.98px) {
+      font-size: 16px;
+    }
+  }
 }
 
 .example-spacer {
   flex: 1 1 auto;
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  @media (max-width: 639.98px) {
+    gap: 6px;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 8px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .salary-btn {
+    padding: 0 12px;
+    border: 1px solid #E2E8F0;
+    background-color: #FFFFFF;
+    color: #0F172A;
+
+    &:hover {
+      background-color: #F8FAFC;
+      border-color: #CBD5E1;
+    }
+
+    .currency-prefix {
+      color: #64748B;
+      font-weight: 500;
+      font-size: 13px;
+      margin-right: 4px;
+    }
+
+    .amount {
+      font-weight: 600;
+      color: #0F172A;
+    }
+  }
+
+  .add-amounts-btn {
+    padding: 0 14px;
+    background-color: #EFF6FF;
+    color: #1D4ED8;
+    font-weight: 600;
+
+    .short-label {
+      display: none;
+    }
+
+    @media (max-width: 639.98px) {
+      padding: 0 10px;
+      .full-label {
+        display: none;
+      }
+      .short-label {
+        display: inline;
+      }
+    }
+
+    &:hover {
+      background-color: #DBEAFE;
+    }
+  }
+
+  .logout-btn {
+    padding: 0 12px;
+    color: #475569;
+    background: transparent;
+
+    @media (max-width: 639.98px) {
+      width: 36px;
+      height: 36px;
+      min-width: 36px;
+      padding: 0;
+      justify-content: center;
+
+      .logout-text {
+        display: none;
+      }
+    }
+
+    &:hover {
+      background-color: #FEF2F2;
+      color: #B91C1C;
+    }
+  }
 }

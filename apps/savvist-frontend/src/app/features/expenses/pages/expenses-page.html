@@ -1,37 +1,87 @@
-<div class="main-container">
-  <div class="center-container">
-    <header>
-      <button matButton="elevated" (click)="openExpenseDialog()">
-        <mat-icon>add</mat-icon>
-        Add New Expense
+<div class="expenses-container">
+  <!-- Top Toolbar Row -->
+  <div class="toolbar-row">
+    <div class="filter-segmented-control" role="group" aria-label="Filter expenses">
+      <button
+        type="button"
+        class="filter-tab"
+        [class.active]="selectedFilter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        All
       </button>
-    </header>
-    @if (errorMessage()) {
-      <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
-        {{ errorMessage() }}
-      </div>
-    }
-    <section>
-      @if (isLoading()) {
-        <div class="loading-state">Loading expenses...</div>
-      } @else {
-        @for (item of expenses(); track item.id) {
-          <app-expense-list-item
-            [itemData]="toListItemModel(item)"
-            (edit)="openExpenseDialog(item)"
-            (delete)="deleteExpense(item.id)"
-          />
-        } @empty {
-          <div class="empty-state">No expenses found.</div>
-        }
-      }
-    </section>
-    <footer>
-      <mat-divider class="custom-thick-divider" />
-      <div class="footer-detail">
-        <span>Total Expense/Month</span>
-        <span>PHP {{ totalExpense() | number: '1.2-2' }}</span>
-      </div>
-    </footer>
+      <button
+        type="button"
+        class="filter-tab"
+        [class.active]="selectedFilter() === 'active'"
+        (click)="setFilter('active')"
+      >
+        Active This Month
+      </button>
+      <button
+        type="button"
+        class="filter-tab"
+        [class.active]="selectedFilter() === 'off'"
+        (click)="setFilter('off')"
+      >
+        Off-Cycle
+      </button>
+    </div>
+
+    <button type="button" class="add-expense-btn" (click)="openExpenseDialog()">
+      <mat-icon style="font-size: 18px; width: 18px; height: 18px;">add</mat-icon>
+      <span>Add Expense</span>
+    </button>
   </div>
+
+  @if (errorMessage()) {
+    <div class="error-banner" role="alert">
+      {{ errorMessage() }}
+    </div>
+  }
+
+  <!-- Inline Summary Metric Strip -->
+  <div class="summary-strip">
+    <div class="summary-metric">
+      <span class="metric-label">Monthly Recurring</span>
+      <span class="metric-value">PHP {{ monthlyRecurringSum() | number: '1.2-2' }} <span class="metric-sub">/ mo</span></span>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-metric">
+      <span class="metric-label">Due This Month</span>
+      <span class="metric-value bold">PHP {{ dueThisMonthSum() | number: '1.2-2' }}</span>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-metric">
+      <span class="metric-label">Total Expenses</span>
+      <span class="metric-value">{{ expenses().length }} expenses</span>
+    </div>
+  </div>
+
+  <!-- Unified Expense Card List -->
+  <section class="expense-list-section">
+    @if (isLoading()) {
+      @for (s of [1, 2, 3]; track s) {
+        <div class="skeleton-card"></div>
+      }
+    } @else {
+      @for (item of filteredExpenses(); track item.id) {
+        <app-expense-list-item
+          [itemData]="toListItemModel(item)"
+          (edit)="openExpenseDialog(item)"
+          (delete)="deleteExpense(item.id)"
+        />
+      } @empty {
+        <div class="empty-state">
+          <mat-icon class="empty-icon">receipt_long</mat-icon>
+          <span class="empty-title">No expenses found</span>
+          <span class="empty-subtitle">Get started by adding your first recurring expense or bill.</span>
+          <button type="button" class="add-expense-btn empty-cta" (click)="openExpenseDialog()">
+            <mat-icon style="font-size: 18px; width: 18px; height: 18px;">add</mat-icon>
+            <span>Add Expense</span>
+          </button>
+        </div>
+      }
+    }
+  </section>
 </div>

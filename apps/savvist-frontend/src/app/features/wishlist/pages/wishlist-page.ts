@@ -1,8 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { WishlistListItem } from '../components/wishlist-list-item/wishlist-list-item';
@@ -13,10 +12,11 @@ import { SharedDialog } from '../../../shared/layout/shared-dialog/shared-dialog
 import { ApiError } from '../../../core/http/api-error';
 
 @Component({
-  imports: [CommonModule, MatIconModule, MatButtonModule, MatDividerModule, WishlistListItem, DecimalPipe],
+  imports: [CommonModule, MatIconModule, MatButtonModule, WishlistListItem, DecimalPipe],
   selector: 'app-wishlist-page',
   styleUrl: './wishlist-page.scss',
   templateUrl: './wishlist-page.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WishlistPage {
   private readonly dialog = inject(MatDialog);
@@ -25,10 +25,47 @@ export class WishlistPage {
   protected readonly wishlist = this.wishlistService.wishlist;
   protected readonly isLoading = this.wishlistService.isLoading;
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly selectedFilter = signal<'all' | 'active' | 'purchased'>('active');
 
-  protected readonly totalAmount = computed(() =>
+  protected readonly filteredWishlist = computed(() => {
+    const list = this.wishlist();
+    const filter = this.selectedFilter();
+    if (filter === 'active') {
+      return list.filter((item) => !item.isCompleted);
+    }
+    if (filter === 'purchased') {
+      return list.filter((item) => item.isCompleted);
+    }
+    return list;
+  });
+
+  protected readonly activeSum = computed(() =>
+    this.wishlist()
+      .filter((item) => !item.isCompleted)
+      .reduce((sum, item) => sum + item.amount, 0),
+  );
+
+  protected readonly activeCount = computed(
+    () => this.wishlist().filter((item) => !item.isCompleted).length,
+  );
+
+  protected readonly purchasedSum = computed(() =>
+    this.wishlist()
+      .filter((item) => item.isCompleted)
+      .reduce((sum, item) => sum + item.amount, 0),
+  );
+
+  protected readonly purchasedCount = computed(
+    () => this.wishlist().filter((item) => item.isCompleted).length,
+  );
+
+  protected readonly totalSum = computed(() =>
     this.wishlist().reduce((sum, item) => sum + item.amount, 0),
   );
+
+  protected setFilter(filter: 'all' | 'active' | 'purchased'): void {
+    this.selectedFilter.set(filter);
+  }
 
   protected openWishlistDialog(item?: WishlistListItemModel): void {
     this.dialog.open(WishlistDialog, {

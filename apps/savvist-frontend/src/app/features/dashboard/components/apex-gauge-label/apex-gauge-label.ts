@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import {
   NgApexchartsModule,
   ApexChart,
@@ -10,60 +11,67 @@ import {
 @Component({
   selector: 'app-apex-gauge-label',
   standalone: true,
-  imports: [NgApexchartsModule],
+  imports: [CommonModule, NgApexchartsModule],
   templateUrl: './apex-gauge-label.html',
   styleUrl: './apex-gauge-label.scss',
 })
 export class ApexGaugeLabel {
   readonly value = input<number>(58);
-  readonly label = input<string>('CPU Usage');
-  readonly height = input<number | string>(350);
+  readonly label = input<string>('Score');
+  readonly title = input<string>('');
+  readonly subtitle = input<string>('');
+  readonly statusText = input<string>('');
+  readonly fillColor = input<string>('#2563EB');
+  readonly isLoading = input<boolean>(false);
+  readonly height = input<number | string>(220);
 
   protected readonly chartSeries = computed(() => [this.value()]);
   protected readonly chartLabels = computed(() => [this.label()]);
 
   protected readonly chartConfig = computed<ApexChart>(() => ({
-    height: typeof this.height() === 'number' ? this.height() : parseInt(this.height() as string, 10) || 350,
-    type: 'gauge',
+    height: typeof this.height() === 'number' ? this.height() : parseInt(this.height() as string, 10) || 220,
+    type: 'radialBar',
   }));
 
   protected readonly plotOptions = computed<ApexPlotOptions>(() => ({
     radialBar: {
+      startAngle: -135,
+      endAngle: 135,
       hollow: {
-        margin: 15,
-        size: '70%',
+        margin: 0,
+        size: '72%',
+        background: 'transparent',
+      },
+      track: {
+        background: '#E2E8F0',
+        strokeWidth: '100%',
+        margin: 0,
       },
       dataLabels: {
+        show: true,
         name: {
           show: true,
-          offsetY: -20,
-          fontSize: '16px',
-          color: '#999',
+          fontSize: '13px',
+          fontWeight: 400,
+          color: '#64748B',
+          offsetY: 26,
         },
         value: {
           show: true,
-          fontSize: '40px',
+          fontSize: '32px',
           fontWeight: 700,
-          offsetY: 6,
+          color: '#0F172A',
+          offsetY: -10,
           formatter: (val: number) => `${Math.round(val)}%`,
         },
       },
     },
   }));
 
-  protected readonly fillConfig: ApexFill = {
-    type: 'gradient',
-    gradient: {
-      shade: 'dark',
-      type: 'horizontal',
-      shadeIntensity: 0.5,
-      gradientToColors: ['#ABE5A1'],
-      inverseColors: true,
-      opacityFrom: 1,
-      opacityTo: 1,
-      stops: [0, 100],
-    },
-  };
+  protected readonly fillConfig = computed<ApexFill>(() => ({
+    type: 'solid',
+    colors: [this.fillColor()],
+  }));
 
   protected readonly strokeConfig: ApexStroke = {
     lineCap: 'round',

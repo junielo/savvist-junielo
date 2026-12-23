@@ -12,15 +12,15 @@
 
 <mat-dialog-content class="dialog-content">
   @if (errorMessage()) {
-    <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
+    <div class="error-message" role="alert">
       {{ errorMessage() }}
     </div>
   }
-  <form [formGroup]="wishlistForm" class="expense-form">
+  <form [formGroup]="wishlistForm" class="wishlist-form">
     <!-- Wishlist Name field (full width) -->
     <mat-form-field appearance="fill" class="full-width-field">
       <mat-label>Wishlist Name</mat-label>
-      <input matInput type="text" formControlName="name" placeholder="Wishlist Name" />
+      <input matInput type="text" formControlName="name" placeholder="e.g., Mechanical Keyboard, Monitor" />
     </mat-form-field>
 
     <!-- Wishlist Description field (full width) -->
@@ -29,11 +29,11 @@
       <textarea matInput formControlName="description" placeholder="Optional description or details" rows="2"></textarea>
     </mat-form-field>
 
-    <!-- Amount and Type row (two equal columns, 32px gap) -->
+    <!-- Amount and Type row -->
     <div class="amount-date-row">
       <mat-form-field appearance="fill" class="field-col">
-        <mat-label>Item Amount</mat-label>
-        <input matInput type="number" formControlName="amount" placeholder="Item Amount" />
+        <mat-label>Item Amount (PHP)</mat-label>
+        <input matInput type="number" formControlName="amount" placeholder="0.00" />
       </mat-form-field>
 
       <div class="field-col">
@@ -50,6 +50,8 @@
 </mat-dialog-content>
 
 <mat-dialog-actions align="end" class="dialog-actions">
-  <button type="button" matButton class="rounded-button" (click)="close()">Cancel</button>
-  <button type="button" matButton="filled" class="rounded-button" [disabled]="isSaving()" (click)="save()">{{ isSaving() ? 'Saving...' : 'Save' }}</button>
+  <button type="button" class="dialog-btn cancel-btn" (click)="close()">Cancel</button>
+  <button type="button" class="dialog-btn save-btn" [disabled]="isSaving()" (click)="save()">
+    {{ isSaving() ? 'Saving...' : (isEdit ? 'Save Changes' : 'Add Wishlist') }}
+  </button>
 </mat-dialog-actions>

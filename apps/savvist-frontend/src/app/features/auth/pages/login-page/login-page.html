@@ -1,7 +1,14 @@
 <div class="auth-container">
   <mat-card class="auth-card">
     <mat-card-header>
-      <mat-card-title>Sign In to Savvist</mat-card-title>
+      <div class="auth-brand-lockup">
+        <div class="brand-icon">
+          <mat-icon>account_balance_wallet</mat-icon>
+        </div>
+        <span class="brand-name">Savvist</span>
+      </div>
+      <h1 class="auth-heading">Welcome back</h1>
+      <p class="auth-subtitle">Sign in to access your personal finance workspace</p>
     </mat-card-header>
 
     <mat-card-content>
@@ -9,7 +16,7 @@
         <div class="error-banner">
           <span>{{ errorMessage() }}</span>
           @if (isEmailNotVerified()) {
-            <div class="resend-row">
+            <div class="resend-row" style="margin-top: 10px; display: flex; justify-content: flex-end;">
               <button mat-stroked-button color="primary" [disabled]="isResending()" (click)="resendVerification()">
                 @if (isResending()) {
                   <mat-spinner diameter="20"></mat-spinner>
@@ -23,7 +30,7 @@
       }
 
       @if (resendSuccessMessage()) {
-        <div class="success-banner" style="background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px;">
+        <div class="success-banner">
           {{ resendSuccessMessage() }}
         </div>
       }

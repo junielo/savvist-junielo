@@ -1,44 +1,78 @@
-<div class="item-container" [class.completed]="itemData().isCompleted">
-  <app-basic-radial-bar
-    [value]="itemData().isCompleted ? 100 : 0"
-    [width]="25"
-    [height]="25"
-    [thickness]="4"
-    trackColor="#e0e0e0"
-    [label]="itemData().name"
-  />
-  <div style="display: flex; flex-direction: column; margin-right: auto; max-width: 40%;">
-    <span
-      style="font-weight: 500; font-size: 18px"
-      [style.text-decoration]="itemData().isCompleted ? 'line-through' : 'none'"
-      >{{ itemData().name }}</span
-    >
+<div class="wishlist-card" [class.completed]="itemData().isCompleted">
+  <div class="card-left">
+    <div class="title-row">
+      <button
+        type="button"
+        class="status-toggle-btn"
+        [class.is-purchased]="itemData().isCompleted"
+        (click)="onTogglePurchase()"
+        [attr.aria-label]="itemData().isCompleted ? 'Undo purchase' : 'Mark as purchased'"
+      >
+        @if (itemData().isCompleted) {
+          <mat-icon style="font-size: 14px; width: 14px; height: 14px; color: #FFFFFF;">check</mat-icon>
+        }
+      </button>
+      <span class="item-name" [style.text-decoration]="itemData().isCompleted ? 'line-through' : 'none'">
+        {{ itemData().name }}
+      </span>
+    </div>
+
     @if (itemData().description) {
-      <span style="font-size: 13px; color: #666; margin-top: 2px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;" [title]="itemData().description">{{ itemData().description }}</span>
+      <span class="item-desc" [title]="itemData().description">{{ itemData().description }}</span>
     }
+
+    <div class="item-meta">
+      @if (itemData().isCompleted) {
+        <span class="status-purchased">Purchased</span>
+      } @else {
+        <span class="status-active">Active</span>
+      }
+      @if (itemData().type && itemData().type !== 'Normal') {
+        <span class="dot">·</span>
+        <span class="priority-cue" [class.is-asap]="itemData().type === 'ASAP' || itemData().type === 'Priority'">
+          {{ itemData().type }}
+        </span>
+      }
+    </div>
   </div>
-  <span style="margin-right: 10px; font-size: 16px"
-    >PHP {{ itemData().amount | number: '1.2-2' }}</span
-  >
-  <app-aria-select [width]="'200px'" [options]="wishlistTypes" [value]="itemData().type" (valueChange)="onTypeChange($event)" />
-  <button
-    matMiniFab
-    class="center-item"
-    (click)="onTogglePurchase()"
-    [attr.aria-label]="itemData().isCompleted ? 'Undo purchase' : 'Purchase item'"
-  >
-    <mat-icon
-      style="font-size: 18px"
-      [style.color]="itemData().isCompleted ? 'rgb(100, 100, 100)' : 'rgb(22, 108, 0)'"
-      class="center-item"
-    >
-      {{ itemData().isCompleted ? 'undo' : 'check' }}
-    </mat-icon>
-  </button>
-  <button matMiniFab class="center-item" (click)="onEdit()" aria-label="Edit wishlist item">
-    <mat-icon style="font-size: 18px" class="center-item">edit</mat-icon>
-  </button>
-  <button matMiniFab class="center-item" (click)="onDelete()" aria-label="Delete wishlist item">
-    <mat-icon style="font-size: 18px; color: rgb(255, 77, 77)" class="center-item">delete</mat-icon>
-  </button>
+
+  <div class="card-right">
+    <span class="item-amount">PHP {{ itemData().amount | number: '1.2-2' }}</span>
+
+    <div class="priority-select-wrapper">
+      <app-aria-select
+        [width]="'136px'"
+        [options]="wishlistTypes"
+        [value]="itemData().type"
+        (valueChange)="onTypeChange($event)"
+      />
+    </div>
+
+    <div class="card-actions">
+      <button
+        type="button"
+        class="action-btn purchase-toggle-btn"
+        [class.is-purchased]="itemData().isCompleted"
+        (click)="onTogglePurchase()"
+      >
+        @if (itemData().isCompleted) {
+          <mat-icon style="font-size: 16px; width: 16px; height: 16px;">undo</mat-icon>
+          <span>Undo</span>
+        } @else {
+          <mat-icon style="font-size: 16px; width: 16px; height: 16px;">check</mat-icon>
+          <span>Mark Purchased</span>
+        }
+      </button>
+
+      <button type="button" class="action-btn edit-btn" (click)="onEdit()" aria-label="Edit wishlist item">
+        <mat-icon style="font-size: 16px; width: 16px; height: 16px;">edit</mat-icon>
+        <span>Edit</span>
+      </button>
+
+      <button type="button" class="action-btn delete-btn" (click)="onDelete()" aria-label="Delete wishlist item">
+        <mat-icon style="font-size: 16px; width: 16px; height: 16px;">delete</mat-icon>
+        <span>Delete</span>
+      </button>
+    </div>
+  </div>
 </div>

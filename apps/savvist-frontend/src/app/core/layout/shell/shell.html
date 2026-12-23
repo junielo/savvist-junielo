@@ -1,47 +1,78 @@
-<mat-drawer-container class="example-container">
-  <mat-drawer mode="side" #drawer opened class="drawer">
-    <div class="drawer-container">
-      <button type="button" matButton (click)="NavSelected(SELECTED_NAV.DASHBOARD)">
-        @if (router.url.includes(SELECTED_NAV.DASHBOARD)) {
-          <mat-icon>navigate_next</mat-icon>
-        }
-        Dashboard
+<mat-drawer-container class="savvist-container">
+  <mat-drawer 
+    [mode]="isMobile() ? 'over' : 'side'" 
+    [opened]="!isMobile()" 
+    #drawer 
+    class="sidebar-drawer">
+    
+    <div class="brand-lockup">
+      <div class="brand-badge">
+        <mat-icon>account_balance_wallet</mat-icon>
+      </div>
+      <span class="brand-name">Savvist</span>
+    </div>
+
+    <div class="nav-list">
+      <button 
+        type="button" 
+        matButton 
+        class="nav-item"
+        [class.active]="router.url.includes(SELECTED_NAV.DASHBOARD)"
+        (click)="NavSelected(SELECTED_NAV.DASHBOARD)">
+        <mat-icon>dashboard</mat-icon>
+        <span>Dashboard</span>
       </button>
-      <button type="button" matButton (click)="NavSelected(SELECTED_NAV.CHAT)">
-        @if (router.url.includes(SELECTED_NAV.CHAT)) {
-          <mat-icon>navigate_next</mat-icon>
-        }
-        Chat
+      <button 
+        type="button" 
+        matButton 
+        class="nav-item"
+        [class.active]="router.url.includes(SELECTED_NAV.CHAT)"
+        (click)="NavSelected(SELECTED_NAV.CHAT)">
+        <mat-icon>chat</mat-icon>
+        <span>Chat</span>
       </button>
-      <button type="button" matButton (click)="NavSelected(SELECTED_NAV.EXPENSES)">
-        @if (router.url.includes(SELECTED_NAV.EXPENSES)) {
-          <mat-icon>navigate_next</mat-icon>
-        }
-        Expenses
+      <button 
+        type="button" 
+        matButton 
+        class="nav-item"
+        [class.active]="router.url.includes(SELECTED_NAV.EXPENSES)"
+        (click)="NavSelected(SELECTED_NAV.EXPENSES)">
+        <mat-icon>receipt_long</mat-icon>
+        <span>Expenses</span>
       </button>
-      <button type="button" matButton (click)="NavSelected(SELECTED_NAV.WISHLIST)">
-        @if (router.url.includes(SELECTED_NAV.WISHLIST)) {
-          <mat-icon>navigate_next</mat-icon>
-        }
-        Wishlist
+      <button 
+        type="button" 
+        matButton 
+        class="nav-item"
+        [class.active]="router.url.includes(SELECTED_NAV.WISHLIST)"
+        (click)="NavSelected(SELECTED_NAV.WISHLIST)">
+        <mat-icon>card_giftcard</mat-icon>
+        <span>Wishlist</span>
       </button>
-      <button type="button" matButton (click)="NavSelected(SELECTED_NAV.REMINDERS)">
-        @if (router.url.includes(SELECTED_NAV.REMINDERS)) {
-          <mat-icon>navigate_next</mat-icon>
-        }
-        Reminders
+      <button 
+        type="button" 
+        matButton 
+        class="nav-item"
+        [class.active]="router.url.includes(SELECTED_NAV.REMINDERS)"
+        (click)="NavSelected(SELECTED_NAV.REMINDERS)">
+        <mat-icon>notifications</mat-icon>
+        <span>Reminders</span>
       </button>
-      <button type="button" matButton (click)="NavSelected(SELECTED_NAV.RECORD_LOGS)">
-        @if (router.url.includes(SELECTED_NAV.RECORD_LOGS)) {
-          <mat-icon>navigate_next</mat-icon>
-        }
-        Record Logs
+      <button 
+        type="button" 
+        matButton 
+        class="nav-item"
+        [class.active]="router.url.includes(SELECTED_NAV.RECORD_LOGS)"
+        (click)="NavSelected(SELECTED_NAV.RECORD_LOGS)">
+        <mat-icon>list_alt</mat-icon>
+        <span>Record Logs</span>
       </button>
     </div>
   </mat-drawer>
-  <mat-drawer-content style="display: flex; flex-direction: column">
-    <app-top-bar />
-    <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto;">
+
+  <mat-drawer-content class="content-container">
+    <app-top-bar (toggleSidebar)="toggleSidebar()" />
+    <div class="viewport-scroll">
       <router-outlet />
     </div>
   </mat-drawer-content>

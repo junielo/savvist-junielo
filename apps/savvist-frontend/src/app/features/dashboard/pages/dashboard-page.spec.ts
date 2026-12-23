@@ -53,7 +53,10 @@ describe('DashboardPage', () => {
       todaysAllowance: signal({ allowance: 1000, day: '2026-10-31' }),
       isLoadingSummary: signal(false),
       summaryError: signal(null),
-      trend: signal([]),
+      trend: signal([
+        { id: 't1', userId: '1', day: '2026-10-01', totalFund: 40000, actualCash: 20000, health: 0.7, growth: 0.1 },
+        { id: 't2', userId: '1', day: '2026-10-02', totalFund: 42000, actualCash: 21000, health: 0.75, growth: 0.12 },
+      ]),
       isLoadingTrend: signal(false),
       trendError: signal(null),
       pendingPayables: signal([
@@ -101,15 +104,17 @@ describe('DashboardPage', () => {
     expect(userNameEl?.textContent?.trim()).toContain('John Doe');
   });
 
-  it('should render three card-computed-amount and two apex-gauge-label components', () => {
+  it('should render three card-computed-amount, two apex-gauge-label, and one apex-line-chart components', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const cards = compiled.querySelectorAll('app-card-computed-amount');
     const gauges = compiled.querySelectorAll('app-apex-gauge-label');
+    const trendChart = compiled.querySelector('app-apex-line-chart');
     expect(cards.length).toBe(3);
     expect(gauges.length).toBe(2);
+    expect(trendChart).toBeTruthy();
   });
 
-  it('should render pending payables list and Done buttons', () => {
+  it('should render pending payables list and Mark Paid buttons', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const sectionTitle = compiled.querySelector('.pending-payables-section h2');
     expect(sectionTitle?.textContent).toContain('Pending Payables');
@@ -120,10 +125,10 @@ describe('DashboardPage', () => {
 
     const doneBtn = compiled.querySelector('.done-btn');
     expect(doneBtn).toBeTruthy();
-    expect(doneBtn?.textContent?.trim()).toBe('Done');
+    expect(doneBtn?.textContent?.trim()).toContain('Mark Paid');
   });
 
-  it('should call expenseService.markAsPaid when Done button is clicked', async () => {
+  it('should call expenseService.markAsPaid when Mark Paid button is clicked', async () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const doneBtn = compiled.querySelector('.done-btn') as HTMLButtonElement;
     expect(doneBtn).toBeTruthy();

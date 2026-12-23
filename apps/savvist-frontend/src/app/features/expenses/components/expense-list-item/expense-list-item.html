@@ -1,16 +1,29 @@
-<div class="item-container">
-  <span style="margin-right: auto; font-weight: 500; font-size: 18px">{{ itemData().name }}</span>
-  <span style="margin-right: 10px; font-size: 16px"
-    >PHP {{ itemData().amount | number: '1.2-2' }}</span
-  >
-  <span style="margin-right: 10px; font-size: 16px">{{ itemData().dayOfMonth | ordinal }}</span>
-  <div class="month-container center-item" [class.active]="itemData().hasSelMonths">
-    <mat-icon style="font-size: 16px" class="center-item">calendar_month</mat-icon>
+<div class="expense-card">
+  <div class="card-left">
+    <span class="expense-name">{{ itemData().name }}</span>
+    <div class="expense-meta">
+      <span>Every {{ itemData().dayOfMonth | ordinal }}</span>
+      <span class="dot">·</span>
+      <span>{{ itemData().monthLabel }}</span>
+      <span class="dot">·</span>
+      @if (itemData().isActiveThisMonth) {
+        <span class="status-active">Active this month</span>
+      } @else {
+        <span class="status-off">Off-cycle</span>
+      }
+    </div>
   </div>
-  <button matMiniFab class="center-item" (click)="onEdit()" aria-label="Edit expense">
-    <mat-icon style="font-size: 18px" class="center-item">edit</mat-icon>
-  </button>
-  <button matMiniFab class="center-item" (click)="onDelete()" aria-label="Delete expense">
-    <mat-icon style="font-size: 18px; color: rgb(255, 77, 77)" class="center-item">delete</mat-icon>
-  </button>
+  <div class="card-right">
+    <span class="expense-amount">PHP {{ itemData().amount | number: '1.2-2' }}</span>
+    <div class="card-actions">
+      <button type="button" class="action-btn edit-btn" (click)="onEdit()" aria-label="Edit expense">
+        <mat-icon style="font-size: 16px; width: 16px; height: 16px;">edit</mat-icon>
+        <span>Edit</span>
+      </button>
+      <button type="button" class="action-btn delete-btn" (click)="onDelete()" aria-label="Delete expense">
+        <mat-icon style="font-size: 16px; width: 16px; height: 16px;">delete</mat-icon>
+        <span>Delete</span>
+      </button>
+    </div>
+  </div>
 </div>

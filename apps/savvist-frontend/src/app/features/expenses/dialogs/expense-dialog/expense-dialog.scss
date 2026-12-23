@@ -6,26 +6,38 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px 8px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid #F1F5F9;
 }
 
 .dialog-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 18px;
   font-weight: 600;
-  line-height: 1.5;
+  color: #0F172A;
+  line-height: 1.3;
 }
 
 .dialog-content {
-  padding: 16px 24px;
+  padding: 20px 24px !important;
   display: flex;
   flex-direction: column;
+}
+
+.error-message {
+  background-color: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 14px;
 }
 
 .expense-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   width: 100%;
   box-sizing: border-box;
 }
@@ -37,13 +49,12 @@
 .amount-date-row {
   display: flex;
   flex-direction: row;
-  gap: 32px;
+  gap: 16px;
   width: 100%;
 
-  @media (max-width: 600px) {
+  @media (max-width: 560px) {
     flex-direction: column;
-    gap: 35px;
-    align-items: stretch;
+    gap: 16px;
   }
 }
 
@@ -59,34 +70,81 @@
   display: block;
 }
 
+.chips-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chips-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.chips-caption {
+  font-size: 12px;
+  color: #64748B;
+  margin-bottom: 4px;
+}
+
 .chips-wrapper {
   display: flex;
-  justify-content: center;
   width: 100%;
-  max-width: 600px;
-  margin: 0 auto;
 }
 
 .month-chip-listbox {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 40px 12px;
+  gap: 8px;
   width: 100%;
 }
 
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
-  padding: 16px 24px 20px;
-  margin: 0;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid #F1F5F9;
+  margin: 0 !important;
 }
 
-.rounded-button {
-  border-radius: 9999px !important;
-  --mat-button-corner-radius: 9999px;
-  padding-left: 20px !important;
-  padding-right: 20px !important;
-  min-width: 88px;
+.dialog-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 150ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cancel-btn {
+  background: transparent;
+  border: 1px solid #E2E8F0;
+  color: #475569;
+
+  &:hover {
+    background-color: #F8FAFC;
+    color: #0F172A;
+    border-color: #CBD5E1;
+  }
+}
+
+.save-btn {
+  background-color: #2563EB;
+  color: #FFFFFF;
+  border: none;
+
+  &:hover {
+    background-color: #1D4ED8;
+  }
+
+  &:disabled {
+    background-color: #94A3B8;
+    cursor: not-allowed;
+  }
 }

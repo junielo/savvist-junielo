@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, input, output, ChangeDetectionStrategy } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { DecimalPipe } from '@angular/common';
@@ -11,6 +11,7 @@ import { ExpenseListItemModel } from '../../models/expense-list-tem';
   styleUrl: './expense-list-item.scss',
   templateUrl: './expense-list-item.html',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExpenseListItem {
   readonly itemData = input.required<ExpenseListItemModel>();

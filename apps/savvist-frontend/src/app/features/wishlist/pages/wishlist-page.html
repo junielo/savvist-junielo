@@ -1,40 +1,90 @@
-<div class="main-container">
-  <div class="center-container">
-    <header>
-      <button matButton="elevated" (click)="openWishlistDialog()">
-        <mat-icon>add</mat-icon>
-        Add New Wishlist
+<div class="wishlist-container">
+  <!-- Top Toolbar Row -->
+  <div class="toolbar-row">
+    <div class="filter-segmented-control" role="group" aria-label="Filter wishlist items">
+      <button
+        type="button"
+        class="filter-tab"
+        [class.active]="selectedFilter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        All
       </button>
-    </header>
-    @if (errorMessage()) {
-      <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">
-        {{ errorMessage() }}
-      </div>
-    }
-    <section>
-      @if (isLoading()) {
-        <div class="loading-state">Loading wishlist...</div>
-      } @else {
-        @for (item of wishlist(); track item.id) {
-          <app-wishlist-list-item
-            [itemData]="item"
-            (edit)="openWishlistDialog(item)"
-            (delete)="deleteWishlist(item.id)"
-            (purchase)="purchase(item.id)"
-            (undoPurchase)="undoPurchase(item.id)"
-            (typeChange)="updateType(item.id, $event)"
-          />
-        } @empty {
-          <div class="empty-state">No wishlist items found.</div>
-        }
-      }
-    </section>
-    <footer>
-      <mat-divider class="custom-thick-divider" />
-      <div class="footer-detail">
-        <span>Total Wishlist Amount</span>
-        <span>PHP {{ totalAmount() | number: '1.2-2' }}</span>
-      </div>
-    </footer>
+      <button
+        type="button"
+        class="filter-tab"
+        [class.active]="selectedFilter() === 'active'"
+        (click)="setFilter('active')"
+      >
+        Active
+      </button>
+      <button
+        type="button"
+        class="filter-tab"
+        [class.active]="selectedFilter() === 'purchased'"
+        (click)="setFilter('purchased')"
+      >
+        Purchased
+      </button>
+    </div>
+
+    <button type="button" class="add-wishlist-btn" (click)="openWishlistDialog()">
+      <mat-icon style="font-size: 18px; width: 18px; height: 18px;">add</mat-icon>
+      <span>Add Wishlist</span>
+    </button>
   </div>
+
+  @if (errorMessage()) {
+    <div class="error-banner" role="alert">
+      {{ errorMessage() }}
+    </div>
+  }
+
+  <!-- Inline Summary Metric Strip -->
+  <div class="summary-strip">
+    <div class="summary-metric">
+      <span class="metric-label">Active Wishlist</span>
+      <span class="metric-value bold">PHP {{ activeSum() | number: '1.2-2' }} <span class="metric-sub">({{ activeCount() }})</span></span>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-metric">
+      <span class="metric-label">Purchased</span>
+      <span class="metric-value">PHP {{ purchasedSum() | number: '1.2-2' }} <span class="metric-sub">({{ purchasedCount() }})</span></span>
+    </div>
+    <div class="summary-divider"></div>
+    <div class="summary-metric">
+      <span class="metric-label">Total Planned</span>
+      <span class="metric-value">PHP {{ totalSum() | number: '1.2-2' }}</span>
+    </div>
+  </div>
+
+  <!-- Unified Wishlist Card List -->
+  <section class="wishlist-list-section">
+    @if (isLoading()) {
+      @for (s of [1, 2, 3]; track s) {
+        <div class="skeleton-card"></div>
+      }
+    } @else {
+      @for (item of filteredWishlist(); track item.id) {
+        <app-wishlist-list-item
+          [itemData]="item"
+          (edit)="openWishlistDialog(item)"
+          (delete)="deleteWishlist(item.id)"
+          (purchase)="purchase(item.id)"
+          (undoPurchase)="undoPurchase(item.id)"
+          (typeChange)="updateType(item.id, $event)"
+        />
+      } @empty {
+        <div class="empty-state">
+          <mat-icon class="empty-icon">card_giftcard</mat-icon>
+          <span class="empty-title">No wishlist items found</span>
+          <span class="empty-subtitle">Get started by adding items you plan to acquire.</span>
+          <button type="button" class="add-wishlist-btn empty-cta" (click)="openWishlistDialog()">
+            <mat-icon style="font-size: 18px; width: 18px; height: 18px;">add</mat-icon>
+            <span>Add Wishlist</span>
+          </button>
+        </div>
+      }
+    }
+  </section>
 </div>

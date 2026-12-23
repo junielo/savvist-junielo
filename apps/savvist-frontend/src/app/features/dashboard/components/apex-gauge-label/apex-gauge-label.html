@@ -1,10 +1,35 @@
-<div id="chart" class="apex-gauge-container">
-  <apx-chart
-    [series]="chartSeries()"
-    [chart]="chartConfig()"
-    [plotOptions]="plotOptions()"
-    [fill]="fillConfig"
-    [stroke]="strokeConfig"
-    [labels]="chartLabels()"
-  ></apx-chart>
+<div class="gauge-card-wrapper">
+  @if (title()) {
+    <div class="card-header-row">
+      <div class="title-group">
+        <span class="card-title">{{ title() }}</span>
+        @if (subtitle()) {
+          <span class="card-subtitle">{{ subtitle() }}</span>
+        }
+      </div>
+      @if (statusText()) {
+        <span class="status-label" [style.color]="fillColor()">
+          {{ statusText() }}
+        </span>
+      }
+    </div>
+  }
+
+  @if (isLoading()) {
+    <div class="skeleton-state">
+      <div class="skeleton-header"></div>
+      <div class="skeleton-circle"></div>
+    </div>
+  } @else {
+    <div id="chart" class="apex-gauge-container">
+      <apx-chart
+        [series]="chartSeries()"
+        [chart]="chartConfig()"
+        [plotOptions]="plotOptions()"
+        [fill]="fillConfig()"
+        [stroke]="strokeConfig"
+        [labels]="chartLabels()"
+      ></apx-chart>
+    </div>
+  }
 </div>

@@ -12,7 +12,7 @@
 
 <mat-dialog-content class="dialog-content">
   @if (errorMessage()) {
-    <div class="error-message" style="color: red; margin-bottom: 12px; font-size: 14px;">
+    <div class="error-message" role="alert">
       {{ errorMessage() }}
     </div>
   }
@@ -20,21 +20,21 @@
     <!-- Expense Name field (full width) -->
     <mat-form-field appearance="fill" class="full-width-field">
       <mat-label>Expense Name</mat-label>
-      <input matInput type="text" formControlName="name" placeholder="Expense Name" />
+      <input matInput type="text" formControlName="name" placeholder="e.g., Internet Bill, Rent" />
     </mat-form-field>
 
-    <!-- Amount and Date row (two equal columns, 32px gap) -->
+    <!-- Amount and Date row -->
     <div class="amount-date-row">
       <mat-form-field appearance="fill" class="field-col">
-        <mat-label>Expense Amount</mat-label>
-        <input matInput type="number" formControlName="amount" placeholder="Expense Amount" />
+        <mat-label>Expense Amount (PHP)</mat-label>
+        <input matInput type="number" formControlName="amount" placeholder="0.00" />
       </mat-form-field>
 
       <div class="field-col">
         <app-aria-select
           class="date-select"
           [options]="dateOptions"
-          [placeholder]="'Select Date'"
+          [placeholder]="'Select Schedule Day'"
           [value]="expenseForm.controls.date.value ?? ''"
           (valueChange)="expenseForm.controls.date.setValue($event)"
         />
@@ -42,17 +42,23 @@
     </div>
 
     <!-- Month chips section -->
-    <div class="chips-wrapper">
-      <mat-chip-listbox [multiple]="true" [formControl]="expenseForm.controls.months" class="month-chip-listbox">
-        @for (month of monthsList; track month.id) {
-          <mat-chip-option [value]="month.id">{{ month.name }}</mat-chip-option>
-        }
-      </mat-chip-listbox>
+    <div class="chips-section">
+      <span class="chips-label">Active Months</span>
+      <span class="chips-caption">Leave all unselected for a monthly recurring expense</span>
+      <div class="chips-wrapper">
+        <mat-chip-listbox [multiple]="true" [formControl]="expenseForm.controls.months" class="month-chip-listbox">
+          @for (month of monthsList; track month.id) {
+            <mat-chip-option [value]="month.id">{{ month.name }}</mat-chip-option>
+          }
+        </mat-chip-listbox>
+      </div>
     </div>
   </form>
 </mat-dialog-content>
 
 <mat-dialog-actions align="end" class="dialog-actions">
-  <button type="button" matButton class="rounded-button" (click)="close()">Cancel</button>
-  <button type="button" matButton="filled" class="rounded-button" [disabled]="isSaving()" (click)="save()">{{ isSaving() ? 'Saving...' : 'Save' }}</button>
+  <button type="button" class="dialog-btn cancel-btn" (click)="close()">Cancel</button>
+  <button type="button" class="dialog-btn save-btn" [disabled]="isSaving()" (click)="save()">
+    {{ isSaving() ? 'Saving...' : (isEdit ? 'Save Changes' : 'Add Expense') }}
+  </button>
 </mat-dialog-actions>

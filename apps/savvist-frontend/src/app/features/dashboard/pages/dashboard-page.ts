@@ -1,13 +1,14 @@
-import { Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, computed, inject } from '@angular/core';
+import { CommonModule, CurrencyPipe } from '@angular/common';
 import { UserService } from '../../../core/services/user.service';
 import { DashboardService } from '../services/dashboard.service';
 import { ExpenseService } from '../../expenses/services/expense.service';
 import { CardComputedAmount } from '../components/card-computed-amount/card-computed-amount';
 import { ApexGaugeLabel } from '../components/apex-gauge-label/apex-gauge-label';
+import { ApexLineChart } from '../components/apex-line-chart/apex-line-chart';
 
 @Component({
-  imports: [CommonModule, CardComputedAmount, ApexGaugeLabel],
+  imports: [CommonModule, CurrencyPipe, CardComputedAmount, ApexGaugeLabel, ApexLineChart],
   selector: 'app-dashboard-page',
   styleUrl: './dashboard-page.scss',
   templateUrl: './dashboard-page.html',
@@ -30,6 +31,17 @@ export class DashboardPage {
   protected readonly isLoadingPendingPayables = this.dashboardService.isLoadingPendingPayables;
   protected readonly pendingPayablesError = this.dashboardService.pendingPayablesError;
 
+  protected readonly pendingTotal = computed(() => {
+    const items = this.pendingPayables() || [];
+    return items.reduce((sum, item) => sum + (item.amount || 0), 0);
+  });
+
+  protected readonly currentDateFormatted = new Date().toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+
   protected async onMarkDone(payableId: string): Promise<void> {
     try {
       await this.expenseService.markAsPaid(payableId);
@@ -37,6 +49,18 @@ export class DashboardPage {
     } catch {
       // Errors handled via resource/error states
     }
+  }
+
+  protected getHealthStatus(healthVal: number): string {
+    if (healthVal >= 0.75) return 'Strong';
+    if (healthVal >= 0.5) return 'Steady';
+    return 'Needs Focus';
+  }
+
+  protected getGrowthStatus(growthVal: number): string {
+    if (growthVal >= 0.1) return 'Strong';
+    if (growthVal >= 0.03) return 'Steady';
+    return 'Needs Focus';
   }
 
   protected formatDate(dateStr: string): string {
@@ -65,12 +89,12 @@ export class DashboardPage {
     const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays === 0) {
-      return '(Due today)';
+      return 'Due today';
     } else if (diffDays > 0) {
-      return `(in ${diffDays} day${diffDays === 1 ? '' : 's'})`;
+      return `in ${diffDays} day${diffDays === 1 ? '' : 's'}`;
     } else {
       const absDays = Math.abs(diffDays);
-      return `(${absDays} day${absDays === 1 ? '' : 's'} overdue)`;
+      return `${absDays} day${absDays === 1 ? '' : 's'} overdue`;
     }
   }
 }

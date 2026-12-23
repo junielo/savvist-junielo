@@ -3,13 +3,13 @@
 :host {
   display: flex;
   justify-content: center;
-  font-family: var(--inter-font, inherit);
+  font-family: var(--savvist-font-sans, inherit);
+  width: 100%;
 
-  // Override these from a parent to theme the select
-  --primary: var(--select-primary, rgb(87, 126, 255));
-  --on-primary: var(--select-on-primary, #ffffff);
-  --septenary-contrast: var(--select-popup-bg, #2a2a30);
-  --primary-contrast: var(--select-popup-contrast, #ffffff);
+  --primary: var(--savvist-primary, #2563EB);
+  --on-primary: var(--savvist-text-primary, #0F172A);
+  --septenary-contrast: #FFFFFF;
+  --primary-contrast: var(--savvist-text-primary, #0F172A);
 }
 
 .select,
@@ -22,17 +22,20 @@
   display: flex;
   position: relative;
   align-items: center;
-  border-radius: 3rem;
+  border-radius: var(--savvist-radius-md, 10px);
   color: var(--on-primary);
-  background-color: var(--primary);
-  border: 1px solid color-mix(in srgb, var(--primary) 80%, transparent);
+  background-color: var(--savvist-surface, #FFFFFF);
+  border: 1px solid var(--savvist-border-hover, #CBD5E1);
   cursor: pointer;
-  height: 3rem;
-  padding: 0 3.5rem;
+  height: 44px;
+  padding: 0 40px 0 16px;
   box-sizing: border-box;
   width: 100%;
   user-select: none;
   -webkit-user-select: none;
+  font-size: 14px;
+  font-weight: 400;
+  transition: border-color var(--savvist-transition, 150ms ease), box-shadow var(--savvist-transition, 150ms ease);
 }
 
 .select span {
@@ -41,38 +44,45 @@
 }
 
 .select:hover {
-  background-color: color-mix(in srgb, var(--primary) 90%, transparent);
+  border-color: var(--savvist-primary, #2563EB);
 }
 
 .select[aria-disabled='true'] {
   opacity: 0.6;
   cursor: default;
+  background-color: var(--savvist-surface-secondary, #F1F5F9);
 }
 
 .selected-label-icon {
-  font-size: 1.25rem;
+  font-size: 18px;
+  margin-right: 8px;
+  color: var(--savvist-text-muted, #64748B);
 }
 
 .select:focus,
 .select:focus-within {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  border-color: var(--savvist-primary, #2563EB);
+  box-shadow: var(--savvist-focus-ring, 0 0 0 3px rgba(37, 99, 235, 0.18));
 }
 
 .combobox-label {
-  gap: 1rem;
-  left: 1rem;
+  gap: 8px;
+  left: 12px;
   display: flex;
   position: absolute;
   align-items: center;
   pointer-events: none;
+  color: var(--savvist-text-primary, #0F172A);
+  font-size: 14px;
 }
 
 .example-arrow {
-  right: 1rem;
+  right: 12px;
   position: absolute;
   pointer-events: none;
   transition: transform 150ms ease-in-out;
+  color: var(--savvist-text-muted, #64748B);
+  font-size: 20px;
 }
 
 .select[aria-expanded='true'] .example-arrow {
@@ -81,80 +91,58 @@
 
 .example-popup-container {
   width: 100%;
-  padding: 0.5rem;
-  margin-top: 8px;
-  border-radius: 2rem;
-  background-color: var(--septenary-contrast);
-  color: var(--primary-contrast);
-  font-size: 0.9rem;
-  max-height: 13rem;
+  min-width: 200px;
+  padding: 6px;
+  margin-top: 6px;
+  border-radius: var(--savvist-radius-md, 10px);
+  background-color: #FFFFFF;
+  color: var(--savvist-text-primary, #0F172A);
+  font-size: 14px;
+  max-height: 240px;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow-y: auto;
+  box-shadow: var(--savvist-shadow-dialog, 0 20px 40px -12px rgba(15, 23, 42, 0.18));
+  border: 1px solid var(--savvist-border, #E2E8F0);
   animation: smoothPopupOpen 150ms ease-out forwards;
   transform-origin: top;
+  z-index: 1000;
+
+  [ngOption] {
+    display: flex;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: var(--savvist-radius-sm, 8px);
+    cursor: pointer;
+    color: var(--savvist-text-primary, #0F172A);
+    font-size: 14px;
+    gap: 8px;
+    transition: background-color 150ms ease, color 150ms ease;
+
+    &:hover {
+      background-color: var(--savvist-surface-secondary, #F1F5F9);
+    }
+
+    &[aria-selected='true'] {
+      background-color: var(--savvist-primary-soft, #EFF6FF);
+      color: var(--savvist-primary, #2563EB);
+      font-weight: 600;
+    }
+  }
+}
+
+.example-option-check {
+  margin-left: auto;
+  font-size: 18px;
+  color: var(--savvist-primary, #2563EB);
 }
 
 @keyframes smoothPopupOpen {
   0% {
-    max-height: 0;
     opacity: 0;
-  }
-  16.7% {
-    opacity: 1;
+    transform: translateY(-4px);
   }
   100% {
-    max-height: 13rem;
     opacity: 1;
+    transform: translateY(0);
   }
-}
-
-[ngListbox] {
-  gap: 2px;
-  padding: 2px;
-  height: 100%;
-  display: flex;
-  overflow: auto;
-  flex-direction: column;
-}
-
-[ngOption] {
-  display: flex;
-  cursor: pointer;
-  align-items: center;
-  padding: 0 1rem;
-  min-height: 3rem;
-  border-radius: 3rem;
-}
-
-[ngOption]:hover,
-[ngOption][data-active='true'] {
-  background-color: color-mix(in srgb, var(--primary-contrast) 5%, transparent);
-}
-
-[ngOption][data-active='true'] {
-  outline-offset: -2px;
-  outline: 2px solid var(--primary);
-}
-
-[ngOption][aria-selected='true'] {
-  color: var(--primary);
-  background-color: color-mix(in srgb, var(--primary) 10%, transparent);
-}
-
-.example-option-icon {
-  font-size: 1.25rem;
-  padding-right: 1rem;
-}
-
-[ngOption]:not([aria-selected='true']) .example-option-check {
-  display: none;
-}
-
-.example-option-icon,
-.example-option-check {
-  font-size: 0.9rem;
-}
-
-.example-option-text {
-  flex: 1;
 }

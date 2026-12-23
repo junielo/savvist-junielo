@@ -1,13 +1,22 @@
 <div class="auth-container">
   <mat-card class="auth-card">
     <mat-card-header>
-      <mat-card-title>Email Confirmation</mat-card-title>
+      <div class="auth-brand-lockup">
+        <div class="brand-icon">
+          <mat-icon>account_balance_wallet</mat-icon>
+        </div>
+        <span class="brand-name">Savvist</span>
+      </div>
+      <h1 class="auth-heading">Email Confirmation</h1>
+      <p class="auth-subtitle">Verifying your account status</p>
     </mat-card-header>
 
     <mat-card-content>
       @if (state() === 'missing-token') {
         <div class="status-content">
-          <mat-icon class="error-icon">error_outline</mat-icon>
+          <div class="status-icon-badge error">
+            <mat-icon>error_outline</mat-icon>
+          </div>
           <p>Missing verification token. Please check your confirmation link.</p>
           <button mat-flat-button color="primary" class="full-width-button" routerLink="/login">Go to Login</button>
         </div>
@@ -18,13 +27,17 @@
         </div>
       } @else if (state() === 'success') {
         <div class="status-content">
-          <mat-icon class="success-icon">check_circle_outline</mat-icon>
+          <div class="status-icon-badge success">
+            <mat-icon>check_circle_outline</mat-icon>
+          </div>
           <p>{{ successMessage() }}</p>
           <button mat-flat-button color="primary" class="full-width-button" routerLink="/login">Go to Login</button>
         </div>
       } @else if (state() === 'error') {
         <div class="status-content">
-          <mat-icon class="error-icon">highlight_off</mat-icon>
+          <div class="status-icon-badge error">
+            <mat-icon>highlight_off</mat-icon>
+          </div>
           <p>{{ errorMessage() }}</p>
           <button mat-flat-button color="primary" class="full-width-button" routerLink="/login">Go to Login</button>
         </div>

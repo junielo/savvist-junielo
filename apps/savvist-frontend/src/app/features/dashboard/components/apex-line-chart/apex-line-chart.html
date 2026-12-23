@@ -1,1 +1,38 @@
-<p>apex-line-chart works!</p>
+<div class="trend-card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Balance Trend</h3>
+      <p class="card-subtitle">Monthly balance progression</p>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="error-banner" role="alert">
+      Failed to load balance trend data.
+    </div>
+  }
+
+  @if (isLoading()) {
+    <div class="loading-skeleton">
+      <div class="skeleton-bar"></div>
+    </div>
+  } @else if (!data() || data().length === 0) {
+    <div class="empty-trend-state">
+      Record daily balances to visualize your monthly trend.
+    </div>
+  } @else {
+    <div class="chart-wrapper">
+      <apx-chart
+        [series]="chartSeries()"
+        [chart]="chartConfig()"
+        [stroke]="strokeConfig"
+        [fill]="fillConfig"
+        [grid]="gridConfig"
+        [xaxis]="xaxisConfig()"
+        [yaxis]="yaxisConfig()"
+        [tooltip]="tooltipConfig"
+        [dataLabels]="dataLabelsConfig"
+      ></apx-chart>
+    </div>
+  }
+</div>

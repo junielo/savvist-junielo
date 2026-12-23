@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, output } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -32,6 +32,8 @@ export class TopBar {
   private readonly dialog = inject(MatDialog);
   protected readonly user = this.userService.user;
   protected readonly isLoading = this.userService.isLoading;
+
+  readonly toggleSidebar = output<void>();
 
   private currentTitle(): string {
     let route = this.router.routerState.snapshot.root;

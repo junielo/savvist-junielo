@@ -18,7 +18,9 @@ describe('ExpenseListItem', () => {
       name: 'Coffee',
       amount: 150,
       dayOfMonth: 15,
-      hasSelMonths: false,
+      months: [],
+      isActiveThisMonth: true,
+      monthLabel: 'Every month',
     });
     fixture.detectChanges();
     await fixture.whenStable();

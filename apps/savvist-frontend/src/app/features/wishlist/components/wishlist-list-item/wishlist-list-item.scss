@@ -1,15 +1,238 @@
-.item-container {
-  background-color: rgb(181, 222, 255);
-  width: 100%;
-  padding: 20px 40px;
+.wishlist-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: row;
-  gap: 15px;
   align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  &.completed {
+    background-color: #F8FAFC;
+    opacity: 0.9;
+  }
+
+  &:hover {
+    border-color: #CBD5E1;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  }
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 16px;
+  }
 }
 
-.center-item {
+.card-left {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: 16px;
+  flex: 1;
+
+  @media (max-width: 768px) {
+    margin-right: 0;
+  }
+}
+
+.title-row {
+  display: flex;
   align-items: center;
+  gap: 10px;
+}
+
+.status-toggle-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1.5px solid #CBD5E1;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: all 150ms ease;
+
+  &:hover {
+    border-color: #2563EB;
+  }
+
+  &.is-purchased {
+    background-color: #16A34A;
+    border-color: #16A34A;
+  }
+}
+
+.item-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #0F172A;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .completed & {
+    color: #64748B;
+  }
+}
+
+.item-desc {
+  font-size: 13px;
+  color: #64748B;
+  margin-top: 3px;
+  margin-left: 34px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  margin-left: 34px;
+  font-size: 13px;
+  color: #64748B;
+  flex-wrap: wrap;
+}
+
+.dot {
+  color: #94A3B8;
+}
+
+.status-active {
+  color: #475569;
+  font-weight: 500;
+}
+
+.status-purchased {
+  color: #15803D;
+  font-weight: 500;
+}
+
+.priority-cue {
+  color: #475569;
+  font-weight: 500;
+
+  &.is-asap {
+    color: #B45309;
+    font-weight: 600;
+  }
+}
+
+.card-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+
+  @media (max-width: 768px) {
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 1px solid #F1F5F9;
+    flex-wrap: wrap;
+  }
+}
+
+.item-amount {
+  font-size: 16px;
+  font-weight: 600;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.priority-select-wrapper {
+  display: flex;
+  align-items: center;
+
+  @media (max-width: 768px) {
+    flex: 1;
+    ::ng-deep .aria-select-container {
+      width: 100% !important;
+    }
+  }
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  @media (max-width: 768px) {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+.action-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 150ms ease;
+  background: transparent;
+}
+
+.purchase-toggle-btn {
+  background-color: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  color: #15803D;
+  font-weight: 600;
+
+  &:hover {
+    background-color: #DCFCE7;
+    border-color: #86EFAC;
+    color: #166534;
+  }
+
+  &.is-purchased {
+    background-color: #F1F5F9;
+    border-color: #E2E8F0;
+    color: #475569;
+
+    &:hover {
+      background-color: #E2E8F0;
+      color: #0F172A;
+    }
+  }
+}
+
+.edit-btn {
+  border: 1px solid #E2E8F0;
+  color: #475569;
+  background-color: #FFFFFF;
+
+  &:hover {
+    background-color: #F8FAFC;
+    color: #0F172A;
+    border-color: #CBD5E1;
+  }
+}
+
+.delete-btn {
+  border: 1px solid transparent;
+  color: #475569;
+
+  &:hover {
+    background-color: #FEF2F2;
+    color: #B91C1C;
+    border-color: #FECACA;
+  }
 }

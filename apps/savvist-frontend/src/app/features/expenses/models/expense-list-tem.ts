@@ -4,5 +4,7 @@ export interface ExpenseListItemModel {
   name: string;
   amount: number;
   dayOfMonth: number;
-  hasSelMonths: boolean;
+  months: number[];
+  isActiveThisMonth: boolean;
+  monthLabel: string;
 }
