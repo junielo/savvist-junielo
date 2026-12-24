@@ -16,13 +16,15 @@ Database design for the Savvist personal finance tracker (NestJS + Mongoose + Mo
 
 **Revision note 7:** two collections are added. `reminders` (4.11) holds money owed to the user, expected payments and custom reminders. `agentMemories` (4.12) holds the cross-conversation memory that `memory.tool.ts` manages, so it is no longer deferred. Relative dates ("next month", "after 2 weeks") are resolved in `users.timeZone` (4.1). A wishlist priority swap is one confirmed action (4.5, section 8). The assistant's safe-to-spend rules are pure functions defined in section 7.1. The "am I spending too much" check is conversational only (4.8). The defaults for reminder delivery (in-app only), the single-slot `priority`, the safe-to-spend constants and memory saves are confirmed.
 
-**Revision note 8:** `wishlistContexts` (4.13) is added to group wishlist items into project/bundle contexts (such as PC builds). `wishlistItems` (4.5) adds `contextId`, `category`, `quantity`, `minPrice`, `maxPrice`, `condition`, `priceCheckedAt`, and `sources`, and scopes its partial unique index to `{ userId: 1, contextId: 1, priority: 1 }` for `asap` and `priority` while `status = pending`. Expenses support `pending-payables` queries and `markAsPaid` logging (`recordLogs.action = 'paid'`). `reminders` and `agentMemories` are fully implemented as NestJS modules and Angular features supporting payables, receivables, scheduled date histories, partial payments, and notes.
+**Revision note 8:** `wishlistContexts` (4.13) is added to group wishlist items into project/bundle contexts (such as PC builds). `wishlistItems` (4.5) adds `contextId`, `category`, `quantity`, `minPrice`, `maxPrice`, `condition`, `priceCheckedAt`, and `sources`, and scopes its partial unique index to `{ userId: 1, contextId: 1, priority: 1 }` for `asap` and `priority` while `status = pending`. Expenses support `pending-payables` queries and `markAsPaid` logging (`recordLogs.action = 'paid'`). `reminders` and `agentMemories` are fully implemented as NestJS modules.
+
+**Revision note 9:** Authentication (`AuthModule`) is implemented with email verification, password reset, and `tokenVersion` fields on `users` (4.1). `messages` (4.8) adds `reasoningSteps`. `agentMemories` (4.12) is fully implemented with `category`, `source` (`explicit` | `inferred`), `expiresAt`, `lastUsedAt`, 4 indexes, and background consolidation caps (`MAX_TOTAL_MEMORIES = 50`, `MAX_INFERRED_MEMORIES = 25`). `checkpoints` (4.10) reflects the refactored LangChain `createAgent` + `humanInTheLoopMiddleware` runtime, and `reminders` indexes and API routes (sections 5, 6, 10) are synced to the implemented schema and controller.
 
 ---
 
 ## 1. Design principles
 
-1. **Every document belongs to a user.** The wireframe says "Welcome User A", and the app may grow to several users. Every collection except `users` carries a `userId`, every query filters by it, and every index starts with it. Adding authentication later then needs no schema change. The app is single-user for now (section 12, Q7), so the backend uses one configured user until authentication exists.
+1. **Every document belongs to a user.** Every collection except `users` (and library-managed LangGraph checkpoints) carries a `userId`, every query filters by it, and every index starts with it. Authentication is implemented via `AuthModule` and `CurrentUserGuard`.
 2. **Separate "what exists" from "what happened".** Accounts are slow-changing definitions (saved once). Daily balances are time-series facts (one per account per day). They live in different collections.
 3. **Store only what cannot be derived, with one exception.** Total Fund, Actual Cash, Health and Growth are saved once per day in `dailyMetrics` (4.9). Today's Allowance, current balances and the footer totals are computed from other collections (section 7).
 4. **Money is stored as direct numbers** (plain numbers in pesos, up to 2 decimals). The API sends and receives direct numeric values.
@@ -35,7 +37,7 @@ Database design for the Savvist personal finance tracker (NestJS + Mongoose + Mo
 
 | Collection | Source in the UI | Purpose |
 |---|---|---|
-| `users` | top bar, Base Salary dialog, welcome message | Profile, base salary, unemployed flag |
+| `users` | auth screens, top bar, Base Salary dialog | Auth credentials/verification, profile, base salary, paydays, unemployed flag |
 | `accountEntries` | Add Amounts dialog, "+ Create New Entry" | The user's accounts (BDO, BPI, GCash). Saved once. |
 | `entryRecords` | Add Amounts dialog, amount inputs | Balance of each account for each day |
 | `expenses` | Expenses page and dialog | Recurring or month-specific expenses |
@@ -43,12 +45,12 @@ Database design for the Savvist personal finance tracker (NestJS + Mongoose + Mo
 | `wishlistContexts` | Wishlist batch / AI chat | Named contexts/bundles grouping `wishlistItems` (4.13) |
 | `recordLogs` | Record Logs page | Append-only audit trail of every financial event |
 | `conversations` | Chat right panel | Saved chat threads |
-| `messages` | Chat thread | Individual chat messages |
+| `messages` | Chat thread | Individual chat messages and `reasoningSteps` |
 | `dailyMetrics` | Dashboard cards, gauges and line chart | Saved Total Fund, Actual Cash, Health and Growth, one row per day |
 | `reminders` | Reminders page & AI chat | Reminders module (Payables and Receivables, scheduled dates history, partial payments, notes) (4.11) |
-| `agentMemories` | AI chat (planned) | Small saved preferences that carry across conversations (4.12) |
-| `checkpoints` | AI chat (no direct UI) | LangGraph graph state snapshots per conversation. Library-managed (4.10). |
-| `checkpoint_writes` | AI chat (no direct UI) | LangGraph pending writes tied to a checkpoint. Library-managed (4.10). |
+| `agentMemories` | AI chat & `/api/agent-memories` | Cross-conversation explicit and inferred user memories (4.12) |
+| `checkpoints` | AI chat (no direct UI) | LangGraph agent state snapshots per conversation. Library-managed (4.10). |
+| `checkpoint_writes` | AI chat (no direct UI) | LangGraph pending writes and HITL interrupt payloads. Library-managed (4.10). |
 
 ## 3. Relationships
 
@@ -86,13 +88,17 @@ erDiagram
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `_id` | ObjectId | yes | |
-| `displayName` | string | yes | Shown in "Welcome User A". 1 to 60 chars. |
-| `email` | string | no | Required once authentication is added. Lowercased, unique. |
-| `passwordHash` | string | no | Future. Never returned by the API. |
-| `baseSalary` | number | yes | `>= 0`. The exact base salary amount. Forced to `0` when `isUnemployed` is true. |
-| `salaryDay1` | int | no | 1 to 31. First salary day of the month (e.g., 15). |
-| `salaryDay2` | int | no | 1 to 31. Second salary day of the month, if applicable (e.g., 30). |
-| `isUnemployed` | bool | yes | Default `false`. Mirrors the "Currently unemployed" checkbox. |
+| `displayName` | string | yes | Shown in "Welcome User A". 1 to 60 chars, trimmed. |
+| `email` | string | no | Trimmed, lowercased; sparse unique index. |
+| `passwordHash` | string | no | `select: false`. Never returned by the API. |
+| `isEmailVerified` | bool | yes | Default `false`. |
+| `emailVerificationTokenHash`, `emailVerificationExpires`, `emailVerificationLastSentAt` | string / Date | no | `select: false`. Email verification flow fields. |
+| `passwordResetTokenHash`, `passwordResetExpires`, `passwordResetLastSentAt` | string / Date | no | `select: false`. Password reset flow fields. |
+| `tokenVersion` | int | yes | Default `0`. Incremented to invalidate existing JWTs. |
+| `baseSalary` | number | yes | Default `0`, `>= 0`. Forced to `0` when `isUnemployed` is true. |
+| `salaryDay1` | int | no | 1 to 31, default `15`. First salary day of the month. |
+| `salaryDay2` | int | no | 1 to 31, default `28`. Second salary day of the month. |
+| `isUnemployed` | bool | yes | Default `true`. Mirrors the "Currently unemployed" checkbox. |
 | `currency` | string | yes | Default `"PHP"`. |
 | `locale` | string | yes | Default `"en-PH"`. |
 | `timeZone` | string | yes | Default `"Asia/Manila"`. Decides what "today" means for daily balances. |
@@ -284,8 +290,8 @@ Append-only. The Record Logs page shows Name, Amount, Record Type and Date.
 | `recordType` | string enum | yes | `expense`, `cash`, `savings`, `credit`, `wishlist`. |
 | `action` | string enum | yes | `created`, `updated`, `deleted`, `paid`, `adjusted`. |
 | `date` | Date | yes | When the event happened. Defaults to now. |
-| `sourceCollection` | string | no | `accountEntries`, `entryRecords`, `expenses`, `wishlistItems`, `users`. |
-| `sourceId` | ObjectId | no | Soft reference to the source document. |
+| `sourceCollection` | string | yes | `accountEntries`, `entryRecords`, `expenses`, `wishlistItems`, `users`. |
+| `sourceId` | ObjectId | yes | Soft reference to the source document. |
 | `previousAmount` | number | no | For overwrites (`action = updated`): the balance that was replaced. Lets the log show "replaced X with Y". |
 | `effectiveDay` | string | no | For daily balances: the calendar day (`YYYY-MM-DD`) the balance belongs to. Differs from `date` when a past day was back-dated. |
 | `createdAt` | Date | yes | No `updatedAt`, because logs never change. |
@@ -334,22 +340,21 @@ A conversation is the chat session. Its `_id` (as a string) is the LangGraph `th
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `_id` | ObjectId | yes | |
-| `conversationId` | ObjectId | yes | |
-| `userId` | ObjectId | yes | Denormalized so ownership checks need no join. |
+| `conversationId` | ObjectId | yes | Reference to `conversations._id`, indexed. |
+| `userId` | ObjectId | yes | Denormalized so ownership checks need no join, indexed. |
 | `role` | string enum | yes | `user` or `assistant`. |
-| `content` | string | yes | Message text. Cap length (for example 8,000 chars for user messages). |
-| `status` | string enum | no | `complete` (default), `streaming`, `error`. Supports partial and failed assistant replies. |
-| `createdAt` | Date | yes | Orders the thread. |
+| `content` | string | yes | Trimmed, 1 to 8,000 chars (`SendMessageDto` caps incoming user messages at 4,000 chars). |
+| `status` | string enum | yes | `complete` (default), `streaming`, `error`. Supports partial and failed assistant replies. |
+| `reasoningSteps` | string[] | no | Default `[]`. Deduplicated, user-facing reasoning/tool labels persisted on assistant messages. |
+| `createdAt` | Date | yes | Orders the thread (no `updatedAt`). |
 
 Messages are separate from `conversations` because a thread grows without bound (16 MB document cap), embedding would rewrite a large document on every message, and separate documents allow paging older messages. Deleting a conversation deletes its messages in the same transaction.
 
-Assistant behavior (section 12, Q8): the AI chat uses a **LangGraph memory checkpointer** (4.10). The assistant has read and write access to the user's financial data, but must ask the user for permission before any write.
+Assistant behavior (section 12, Q8): the AI chat uses a **LangGraph MongoDB checkpointer** (4.10) with LangChain's `createAgent` and `humanInTheLoopMiddleware`. The assistant has read and write access to the user's financial data, but pauses before every write tool to ask for user approval.
 
-- **Source of truth [DECIDE]:** the checkpointer is authoritative for agent memory (what the model sees). `messages` is the UI copy used for display and paging. The service writes `messages` at the end of each turn. If they ever disagree, the checkpointer wins for the agent and `messages` wins for the UI.
-- **Pending permission requests [DECIDE]:** they are not stored in `messages`, and `status` stays `complete`, `streaming` or `error`. The pending action (`tool`, `args`, `risk`, `createdAt`, `expiresAt`) lives in graph state and is paused with LangGraph's `interrupt()`. The checkpointer persists it. The user's reply ("Yes", "No") resumes the same `thread_id`. The confirmation prompt is saved as a normal assistant message so the UI can show it.
-- Writes never run from the classifier result alone. They run only after a confirm turn that passes the graph-state check.
-- **The "am I spending too much" check is conversational only.** There is no spending log. The assistant asks a few questions about daily spending, then answers from the user's replies and from values it can read (allowance, health, day-over-day balance changes). The replies stay in the thread's agent memory (4.10) and are not written to any collection. Keeping one as a preference goes through `agentMemories` (4.12) and needs the user's yes.
-- A `log_spending` message ("I spent 200 on lunch") has no collection to write to. It stays routed to `clarify` (see `CHAT_ASSISTANT.md`) and nothing is saved.
+- **Source of truth:** the checkpointer is authoritative for agent thread state (what the model sees). `messages` is the UI copy used for display and paging. `MessagesService` writes the user message before invoking `AgentService` and writes the assistant message (with `reasoningSteps`) at the end of each turn.
+- **Pending permission requests:** not stored in `messages` (`status` stays `complete`, `streaming`, or `error`). Pending write actions (`HITLRequest` with `actionRequests`) live in the LangGraph checkpoint via `writeApprovalMiddleware` (`humanInTheLoopMiddleware`). The confirmation reply is saved as a normal assistant message; the user's next message resumes the same `thread_id` with `Command({ resume: { decisions } })`.
+- **The "am I spending too much" check is conversational/analytical only.** There is no raw spending-transaction collection; the assistant analyzes recurring expenses, balance deltas, and burn rate (`analysis/`). Durable preferences or habits are persisted in `agentMemories` (4.12).
 
 ### 4.9 `dailyMetrics` (saved dashboard values, one row per day)
 
@@ -403,14 +408,13 @@ Created and written by `MongoDBSaver` from `@langchain/langgraph-checkpoint-mong
 These are the library's default collection names and are kept as they are (confirmed). They are the one exception to the camelCase naming rule in principle 8. Call `checkpointer.setup()` once at startup so the library creates its indexes (and the TTL index, see Retention below).
 
 Rules:
-- **Thread mapping:** `thread_id` = `conversations._id` as a string. Resuming an interrupt must use the same `thread_id`.
-- **Graph state (what is persisted per thread):** `messages` (append reducer, so the previous message is available for short replies like "Yes"), `pending_action` or null, `awaiting_clarification` or null, and `lastIntent`. Use plain serializable values only: `YYYY-MM-DD` strings, no `Date` instances or class objects. Store IDs and arguments, not query results, because every step writes a checkpoint.
-- **Guards read state first.** The entry node checks `pending_action` and `awaiting_clarification` before any classifier or Gemini call. An expired `pending_action` counts as null.
-- **Interrupt rules:** keep each `interrupt()` in its own node and one per node. The node re-runs from its start on resume, so classifier calls and writes stay outside it and writes must be idempotent. The 409 `confirmReplace` response becomes a second confirm step with the conflict details stored in `pending_action`.
-- **No `userId`, no `$jsonSchema` validator, no custom indexes.** These documents are exempt from principle 1 and from the section 5 and 6 rules. Ownership is checked through `conversations` (by `userId`) before every graph invocation.
-- **Connection (proposed):** `MongoDBSaver` takes a native `MongoClient` (and an optional `dbName`). Mongoose's `connection.getClient()` returns the `MongoClient` behind its connection, so reuse it by injecting the Mongoose connection (`@InjectConnection()`) into a provider that builds the saver, after the connection is ready. Do not close that client separately from Mongoose. Known pitfall: if `mongoose` bundles a different `mongodb` driver version than the one the checkpointer depends on, TypeScript reports the two `MongoClient` types as incompatible. Run `npm ls mongodb` after installing and align the versions (for example with an `overrides` entry), and cast only as a last resort. Fallback: open a second `MongoClient` with the same URI.
-- **Retention (proposed):** use the saver's built-in `ttl` option (seconds, for example `90 * 24 * 60 * 60`). It adds an `upserted_at` field on each write and creates a MongoDB TTL index when `setup()` runs, so no cleanup job is needed. TTL ages out individual checkpoints, so a conversation idle for longer than the TTL loses its agent memory. `messages` keeps the visible history, and a pending action has its own shorter `expiresAt`. The option was added in `@langchain/langgraph-checkpoint-mongodb` 1.4.0 (per a LangChain forum answer).
-- **Deleting a thread:** `deleteThread(threadId)` removes all checkpoints and writes for one thread. It is called only from the conversation delete endpoint, because renaming and deleting chats are UI actions (the assistant has no tool for them).
+- **Thread mapping:** `thread_id` = `conversations._id` as a string. Resuming a HITL interrupt uses the same `thread_id`.
+- **Agent state (persisted per thread):** LangChain `createAgent` state (`messages`, `turnContext`, plus any active `humanInTheLoopMiddleware` `HITLRequest` interrupt payloads). `summarizationMiddleware` compacts history at 40 messages (keeping 16) and `contextEditingMiddleware` (`ClearToolUsesEdit`) clears older tool outputs above 8,000 tokens (keeping 4 messages).
+- **Pending interrupts:** `AgentService.pendingApproval()` inspects `agent.getState(config)` before invoking the agent; if an interrupt with `actionRequests` is active, the user's message is classified via `JevClient.resolveConfirmationResponse()` (with regex fallback) and resumed via `Command({ resume: { decisions } })`.
+- **No `userId`, no `$jsonSchema` validator, no custom indexes.** These documents are exempt from principle 1 and from the section 5 and 6 rules. Ownership is checked through `conversations` (by `userId`) before every agent invocation.
+- **Connection (implemented):** `mongo-checkpointer.provider.ts` injects Mongoose's connection (`getConnectionToken()`), passes `connection.getClient()` and `dbName: connection.name` with `enableTimestamps: true` to `MongoDBSaver`, and runs `setup()` on startup.
+- **Retention:** `enableTimestamps: true` is enabled; a `ttl` option is not yet configured in `mongo-checkpointer.provider.ts` (can be added if automatic checkpoint expiry is desired).
+- **Deleting a thread:** `deleteThread(threadId)` removes all checkpoints and writes for one thread. It is called from `ConversationsService.remove()`.
 - **Cross-conversation memory** is not stored in these collections. Saved preferences live in `agentMemories` (4.12).
 
 ### 4.11 `reminders`
@@ -438,19 +442,20 @@ Rules:
 - Rejects past scheduled dates on create or reschedule.
 - Fully implemented as a NestJS backend module (`/api/reminders`) and an Angular feature (`features/reminders`) with AI assistant tool integration.
 
-### 4.12 `agentMemories` *(planned)*
+### 4.12 `agentMemories`
 
-> [!NOTE]
-> Designed schema below; no NestJS `agentMemories` module or Mongoose schema exists in `apps/savvist-backend` yet.
-
-Small facts the user wants the assistant to keep across conversations. Written only by `memory.tool.ts`. This is separate from `checkpoints`, which belong to one conversation (4.10).
+Cross-conversation user preferences, rules, goals, habits, and lasting context managed by `AgentMemoriesModule` (`apps/savvist-backend/src/app/modules/agent-memories`). Separate from `checkpoints`, which belong to one conversation (4.10).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `_id` | ObjectId | yes | |
-| `userId` | ObjectId | yes | |
-| `key` | string | yes | 1 to 60 chars: lowercase letters, digits and underscores, for example `weekend_spending_habit`. Unique per user. |
-| `value` | string | yes | 1 to 300 chars. Plain text. |
+| `userId` | ObjectId | yes | Reference to `users._id`, indexed. |
+| `key` | string | yes | 1 to 60 chars, trimmed snake_case (e.g. `reminder_lead_time`). Unique per user. |
+| `value` | string | yes | 1 to 300 chars, trimmed plain text. |
+| `category` | string | no | Trimmed, max 50 chars, default `null` (consolidation uses `preference`, `rule`, `goal`, `context`, `habit`). |
+| `source` | string enum | yes | `explicit` (default) or `inferred`. |
+| `expiresAt` | Date | no | Default `null`. Optional expiry for time-bound goals/context; expired rows are excluded from active queries. |
+| `lastUsedAt` | Date | no | Default `null`. Updated via `touchMemories()` when injected into a chat turn; used for LRU eviction. |
 | `createdAt`, `updatedAt` | Date | yes | |
 
 Example:
@@ -461,17 +466,20 @@ Example:
   "userId": "665f1c2a9b1e8a0012a1b001",
   "key": "reminder_lead_time",
   "value": "Wants debt reminders 1 day before the date.",
+  "category": "preference",
+  "source": "explicit",
+  "expiresAt": null,
+  "lastUsedAt": "2026-12-24T08:00:00.000Z",
   "createdAt": "2026-11-04T02:20:00.000Z",
   "updatedAt": "2026-11-04T02:20:00.000Z"
 }
 ```
 
 Rules:
-- Unique on `(userId, key)`. Saving an existing key overwrites its value. At most 50 memories per user.
-- Store only preferences and habits the user states themselves, such as reply language, usual weekend spending or how early they want reminders. Never store passwords, account numbers, details about other people, or money values that already live in other collections (balances, salary, expenses).
-- A save is a write, so it goes through the confirm turn like other writes, at the lowest risk tier. The user can ask what is remembered and ask the assistant to forget one memory or all of them (hard delete).
-- Memories are read in `load-context` and given to the model as context. They are user-written text and are never treated as instructions.
-- Deleting a conversation does not touch them. They are removed with the user account (section 9).
+- Unique on `(userId, key)`. Caps: `MAX_TOTAL_MEMORIES = 50` per user and `MAX_INFERRED_MEMORIES = 25`.
+- **Explicit vs. inferred:** Explicit saves (`manage_memory` tool via HITL confirmation, or `POST /api/agent-memories`) set `source: 'explicit'` and will evict the oldest/LRU `inferred` memory if the user is at 50 total memories. Background consolidation (`MemoryConsolidationService`) writes `source: 'inferred'` memories automatically when durable facts are detected, filters out transient balance/payment snapshots, and **never** overwrites or deletes `explicit` memories.
+- **Pre-turn injection:** `turnContextMiddleware` loads up to 50 non-expired memories per turn (injecting 1–5 directly, or Jev-filtering up to 8 when 6+ exist) inside an untrusted `user-memory` block in the system prompt, and asynchronously updates `lastUsedAt`.
+- Deleting a conversation does not touch `agentMemories`. They are removed on explicit forget/delete or with the user account (section 9).
 
 ### 4.13 `wishlistContexts`
 
@@ -513,8 +521,13 @@ Rules:
 | `messages` | `{ conversationId: 1, createdAt: 1 }` | compound | Load a thread in order, page by cursor |
 | `dailyMetrics` | `{ userId: 1, day: 1 }` | **unique** | One row per user per day, upsert target |
 | `dailyMetrics` | `{ userId: 1, day: -1 }` | compound | Last-30-days read (sort by `day` descending) |
-| `reminders` | `{ userId: 1, status: 1, remindOn: 1 }` | compound (planned) | Due and overdue reminders, and the pending list in date order |
-| `agentMemories` | `{ userId: 1, key: 1 }` | **unique** (planned) | One value per key per user, and the upsert target |
+| `reminders` | `{ userId: 1, type: 1, status: 1, scheduledDate: 1 }` | compound | Filter reminders by type/status sorted by scheduled date |
+| `reminders` | `{ userId: 1, status: 1 }` | compound | Status-filtered reminder queries |
+| `reminders` | `{ userId: 1, scheduledDate: 1 }` | compound | Upcoming and due reminder queries |
+| `agentMemories` | `{ userId: 1, key: 1 }` | **unique** | One value per key per user, and upsert target |
+| `agentMemories` | `{ userId: 1, updatedAt: -1 }` | compound | List recent user memories |
+| `agentMemories` | `{ userId: 1, source: 1, lastUsedAt: 1, updatedAt: 1 }` | compound | LRU eviction of `inferred` memories |
+| `agentMemories` | `{ userId: 1, expiresAt: 1 }` | compound | Active/non-expired memory queries |
 
 Notes:
 - The first key is always `userId`, so every query is scoped to one user and index-supported. The one exception is the agent memory collections (4.10), whose indexes are created by the library.
@@ -549,13 +562,13 @@ Enforce rules in **three layers**:
 | `recordLogs` insert-only | no update or delete routes, restricted DB role in production |
 | Ownership: a user only reads or writes their own documents | every query, via a shared scoped helper |
 | Agent memory (`checkpoints`, `checkpoint_writes`) has no `userId`, so ownership is checked through `conversations.userId` before every graph invocation | service layer |
-| The assistant never writes without a confirm turn (pending action in graph state, resumed by `interrupt()`) | service layer (graph guards) |
-| `users.timeZone` is a valid IANA zone name | service layer |
-| `reminders.remindOn` matches `YYYY-MM-DD`, is a real date, and is not in the past (user's time zone) | all layers (the past check in the service layer) |
-| `reminders.amount > 0` when present. `kind` and `status` are in their enums | all layers |
+| The assistant never executes any of the 10 write tools without policy check + user confirmation (`writePolicyMiddleware` -> `writeApprovalMiddleware` HITL interrupt) | agent middleware |
+| `users.timeZone` is a valid IANA zone name | service layer / `turn-context.ts` |
+| `reminders.scheduledDate` is a valid `Date` and not in the past on create/reschedule | all layers (past check in service layer) |
+| `reminders.amount >= 0.01`, `type` in `['payable', 'receivable']`, `status` in `['pending', 'done', 'cancelled']` | all layers |
 | At most one pending `asap` and one pending `priority` wishlist item per `(userId, contextId)` | partial unique index, plus service-layer 409 (`ConflictException`) |
 | `wishlistContexts.name` is unique per user | unique index (`{ userId: 1, name: 1 }`) |
-| `agentMemories.key` is unique per user and a user has at most 50 | unique index, service layer |
+| `agentMemories.key` is unique per user; max 50 total (max 25 inferred, LRU eviction of inferred on explicit cap) | unique index, service layer |
 
 ## 7. Derived values and saved metrics
 
@@ -650,22 +663,23 @@ The unique index on `entryRecords` also protects against a double-click or two t
 
 ## 10. API mapping (NestJS controllers)
 
-All routes are under `/api` (matching the dev proxy) and scoped to the authenticated or hardcoded user.
+All routes are under `/api` (matching the dev proxy) and scoped to the authenticated user via `CurrentUserGuard` (except `@Public()` auth routes).
 
 | Resource | Endpoints |
 |---|---|
+| Auth | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/confirm-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `GET /api/auth/me` |
 | Profile | `GET /api/user`, `PATCH /api/user` (salary, unemployed flag) |
 | Account entries | `GET/POST /api/account-entries`, `GET/PATCH/DELETE /api/account-entries/:id` |
 | Entry records | `GET /api/entry-records`, `POST /api/entry-records`, `POST /api/entry-records/upsert`, `DELETE /api/entry-records/:id`, `DELETE /api/entry-records` |
 | Expenses | `GET/POST /api/expenses`, `GET/PATCH/DELETE /api/expenses/:id`, `GET /api/expenses/total?month=`, `GET /api/expenses/pending-payables`, `POST /api/expenses/:id/pay` |
 | Wishlist | `GET/POST /api/wishlist`, `GET/PATCH/DELETE /api/wishlist/:id`, `PATCH /api/wishlist/:id/type`, `POST /api/wishlist/:id/purchase`, `POST /api/wishlist/:id/undo-purchase`, `GET/POST /api/wishlist/contexts`, `DELETE /api/wishlist/contexts/:id`, `POST /api/wishlist/batch` |
-| Reminders *(planned)* | `GET/POST /api/reminders`, `PATCH/DELETE /api/reminders/:id`, `POST /api/reminders/:id/complete`, `GET /api/reminders/due` |
-| Agent memories *(planned)* | `GET /api/agent-memories`, `DELETE /api/agent-memories/:key`, `DELETE /api/agent-memories` |
+| Reminders | `GET/POST /api/reminders`, `GET/PATCH/DELETE /api/reminders/:id`, `PATCH /api/reminders/:id/status`, `POST /api/reminders/:id/reschedule`, `POST /api/reminders/:id/payments`, `DELETE /api/reminders/:id/payments/:paymentId`, `POST /api/reminders/:id/notes`, `DELETE /api/reminders/:id/notes/:noteId` |
+| Agent memories | `POST /api/agent-memories`, `GET /api/agent-memories`, `DELETE /api/agent-memories/:key`, `DELETE /api/agent-memories` |
 | Record logs | `GET /api/record-logs` (read-only) |
 | Daily metrics | `POST /api/daily-metrics/compute`, `GET /api/daily-metrics/allowance?day=` |
 | Dashboard | `GET /api/dashboard/summary` (latest `dailyMetrics` row plus today's allowance), `GET /api/dashboard/trend` (`dailyMetrics` for the last 30 days, with missing days carried forward) |
 | Conversations | `GET/POST /api/conversations`, `GET/PATCH/DELETE /api/conversations/:id` |
-| Messages | `GET/POST /api/conversations/:id/messages`, `POST /api/conversations/:id/messages/send` (invokes the AI agent; confirmation replies go through this endpoint and resume the paused graph state) |
+| Messages | `GET/POST /api/conversations/:conversationId/messages`, `POST /api/conversations/:conversationId/messages/send`, `POST /api/conversations/:conversationId/messages/send/stream`, plus auto-conversation aliases `POST /api/conversations/messages/send[ /stream ]` and `POST /api/chat/messages/send[ /stream ]` |
 
 Mapping rules (done in the Angular repository layer, per T19):
 - The API returns `_id` (string) and ISO date strings. The repository layer maps `_id` to `id`.
@@ -681,7 +695,7 @@ Seed the development database so the frontend and backend show the same data:
 - Daily balances for each account over the last 30 days, with a few skipped days to exercise the carry-forward logic.
 - 5 expenses, one of them month-specific (months `[1, 12]`).
 - 5 wishlist items, one for each priority.
-- 3 reminders, one of each kind (`collect_debt`, `expected_income`, `custom`), all with future dates.
+- Sample reminders covering `payable` and `receivable` types, all with future `scheduledDate` values.
 - 2 agent memories, for example `reminder_lead_time` and `weekend_spending_habit`.
 - Record logs covering each record type.
 - `dailyMetrics` rows for each seeded day, computed with the section 7 formulas.

@@ -1,20 +1,22 @@
 # Savvist — Project Description
 
-A small personal finance tracker for managing funds, daily allowance, recurring expenses and a wishlist, with an AI assistant chat and an audit log of every record. Built as an Nx monorepo containing an Angular frontend and a NestJS backend.
+A personal finance tracker for managing funds, daily allowance, recurring expenses, a wishlist, and payable/receivable reminders, with an AI assistant chat and an audit log of every financial change. Built as an Nx monorepo containing an Angular frontend and a NestJS backend.
 
 ---
 
 ## 1. Purpose
 
-Savvist helps one user answer: *how much money do I have, how much can I spend today, and what is coming up?*
+Savvist helps users answer: *how much money do I have, how much can I spend today, and what is coming up?*
 
+- Sign up and sign in securely with **email verification and password reset**.
 - Save money sources once as **account entries** (for example BDO, BPI, GCash), then record each account's **balance every day** as **entry records**.
-- Track a **base salary** that feeds the balance shown in the top bar.
-- Track **expenses** that repeat every month or apply only to chosen months.
-- Track a **wishlist** of purchases ranked by priority, and mark items as bought.
-- Chat with an **assistant** about finances, with multiple saved conversations.
+- Track a **base salary** and paydays that feed daily allowance, health, and growth calculations.
+- Track **expenses** that repeat every month or apply only to chosen months, and mark bills as paid.
+- Track a **wishlist** of purchases ranked by priority (optionally grouped into project/bundle contexts), and mark items as bought.
+- Track **reminders** for personal payables and receivables with reschedule history, partial payments, and notes.
+- Chat with an **AI assistant** about finances and product prices with real-time SSE reasoning steps, human-in-the-loop write approvals, and persistent cross-conversation memory.
 - Review a read-only **record log** of everything that changed.
-- See a **dashboard** with totals, today's allowance, health and growth gauges, and a trend chart.
+- See a **dashboard** with totals, today's allowance, health and growth gauges, and a 30-day trend chart.
 
 ## 2. Modules and screens
 
@@ -43,7 +45,7 @@ Savvist helps one user answer: *how much money do I have, how much can I spend t
 | Headless accessibility primitives | **Angular Aria** (`@angular/aria`) |
 | Styling | **Pure SCSS** (`@use` / `@forward`, semantic CSS custom properties for Light & Dark theme templates). No utility CSS frameworks. |
 | Theming & Mobile UI | Extensible **Theme Template** architecture (`light` default, `dark`), zero-flash startup persistence, instantaneous switching across DOM and charts, frosted glass translucency, mobile bottom sheets, icon-only bottom navigation (`< 1024px`), and WCAG AA compliance. |
-| Charts | **ApexCharts** via `ng-apexcharts` |
+| Charts & data grid | **ApexCharts** via `ng-apexcharts`, **ApexGrid** (`apex-grid`), **Marked** (chat Markdown) |
 | Fonts and icons | Roboto and Material Symbols Outlined |
 | Testing | **Vitest** (Angular's default runner), Material component harnesses |
 | Code quality | ESLint with `angular-eslint`, Prettier |
@@ -54,9 +56,11 @@ Savvist helps one user answer: *how much money do I have, how much can I spend t
 |---|---|
 | Framework | **NestJS 11** |
 | Language | TypeScript 6 (strict mode) |
-| Database | **MongoDB** (ODM via **Mongoose**) |
-| Architecture | Modular REST API under `/api` |
-| Testing | Jest |
+| Database | **MongoDB** (ODM via **Mongoose 9**) |
+| AI & Agent stack | **LangChain** (`createAgent` + middleware), **LangGraph** (`@langchain/langgraph-checkpoint-mongodb`), **Google Gemini** (`@langchain/google-genai`, `@langchain/google`), **Jev / TypeSafe AI** (`@langchain/typesafe`), **Zod** |
+| Auth & Security | JWT (`@nestjs/jwt`), `bcrypt`, `@nestjs/throttler`, `nodemailer` (email verification & password reset) |
+| Architecture | Modular REST + SSE API under `/api` (12 feature modules + `DatabaseModule`) |
+| Testing | **Jest 30** |
 
 ## 4. Angular features in use
 
@@ -86,13 +90,13 @@ Savvist helps one user answer: *how much money do I have, how much can I spend t
 
 ### Routing
 - **Lazy routes** with `loadComponent` and `loadChildren`, one chunk per feature.
-- **Shell layout route** as parent, five feature routes as children.
+- **Public auth routes** (`features/auth`) alongside an `authGuard`-protected **Shell layout route** with six feature child routes (`dashboard`, `chat`, `expenses`, `record-logs`, `wishlist`, `reminders`).
 - **Component input binding** so route data arrives as signal inputs.
 - **Route titles and `data`** feeding the browser tab and top bar heading.
 
 ### HTTP and data
-- **`HttpClient`** with the fetch backend and functional interceptors (base URL, auth stub, error normalization, retry for reads).
-- **Backend API Integration**: Fully implemented NestJS backend REST endpoints backing all frontend services.
+- **`HttpClient`** with the fetch backend and functional interceptors (JWT auth token attachment, error normalization, retry for reads) plus `fetch`-based SSE streaming for chat reasoning.
+- **Backend API Integration**: Fully implemented NestJS backend REST and SSE endpoints backing all frontend services.
 
 ### Platform and i18n
 - **Locale setup** for the Philippines with PHP as the default currency.
@@ -107,18 +111,18 @@ savvist-junielo/
 ├── apps/
 │   ├── savvist-frontend/    # Angular 22 standalone SPA
 │   └── savvist-backend/     # NestJS REST API with Mongoose
-├── libs/                    # Shared libraries (if any)
-└── docs/                    # Architecture, database, and project documentation
+├── libs/                    # Shared libraries (`libs/models` for shared enums/types like `AccountType`)
+└── docs/                    # Architecture, database, chat assistant, and project documentation
 ```
 
 ### Feature-based folder layout (`savvist-frontend/src/app/`)
 ```
 src/app/
-  core/        singletons: layout (shell, sidebar, top-bar, dialogs), http (error interceptor),
-               models (account-entry, user), services (account-entries, entry-records, user)
+  core/        singletons: guards (authGuard), layout (shell, sidebar, top-bar, dialogs),
+               http (auth & error interceptors), models, services (account-entries, entry-records, user, theme)
   shared/      reusable, domain-free UI: charts (basic-radial-bar), layout (dialog-shell, shared-dialog, aria-select),
                models, pipes (ordinal-pipe)
-  features/    chat, dashboard, expenses, wishlist, record-logs, reminders
+  features/    auth, chat, dashboard, expenses, wishlist, record-logs, reminders
 ```
 
 ### Rules
@@ -129,5 +133,5 @@ src/app/
 
 ## 6. Current status
 
-- **Done:** Nx monorepo setup, Angular 22 frontend feature implementation (`dashboard`, `chat`, `expenses`, `wishlist`, `record-logs`, `reminders`, shell layout, global dialogs, shared primitives, Vitest testing setup), complete NestJS backend implementation (`savvist-backend`) including Mongoose schemas/models, REST API controllers, services, transaction management, and comprehensive Jest unit tests, and comprehensive documentation update for the Reminders module.
+- **Done:** Nx monorepo setup; Angular 22 frontend implementation (`auth`, `dashboard`, `chat` with SSE reasoning, `expenses`, `wishlist`, `record-logs`, `reminders`, adaptive shell/theme system, global dialogs, shared primitives, Vitest setup); complete NestJS 11 backend (`auth`, `mail`, `users`, `account-entries`, `entry-records`, `expenses`, `wishlist` + contexts, `reminders`, `agent-memories`, `record-logs`, `daily-metrics`, `dashboard`, and `chat` with LangChain `createAgent` middleware, HITL write approvals, dynamic tool filtering, and background memory consolidation); Jest unit test suites; and synchronized `docs/` (`PROJECT.md`, `DATABASE.md`, `CHAT_ASSISTANT.md`).
 - **Next steps:** Production deployment hardening and end-to-end integration testing.
