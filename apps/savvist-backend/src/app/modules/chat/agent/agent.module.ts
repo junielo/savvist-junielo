@@ -19,6 +19,7 @@ import { AgentMemoriesModule } from '../../agent-memories/agent-memories.module'
 import { ObservabilityModule } from './observability/observability.module';
 import { ObservabilityService } from './observability/observability.service';
 import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
+import { MemoryConsolidationService } from './memory/memory-consolidation.service';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { MongooseUserContextProvider } from './persistence/mongoose-user-context
     AgentModelService,
     ProductSearchService,
     MongooseUserContextProvider,
+    MemoryConsolidationService,
 
     // 4. The main agent service
     AgentService,

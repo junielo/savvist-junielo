@@ -3,7 +3,38 @@ import { TypeSafeClassifier, type ChoiceAnswer } from '@langchain/typesafe';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import type { ClassifierInput } from '../intent.types';
 import { buildIntentQuestions, INTENT_QUESTION_ID, POLICY_QUESTION_ID, FOLLOW_UP_QUESTION_ID, WISHLIST_DOMAIN_QUESTION_ID } from './jev.questions';
+import {
+  buildMemoryConsolidationQuestions,
+  buildPreTurnSelectionQuestions,
+  CONSOLIDATION_QUESTION_IDS,
+  MAX_INJECTED_MEMORIES,
+  MEMORY_RELEVANCE_THRESHOLD,
+  memoryQuestionId,
+  TOOL_GROUP_THRESHOLD,
+  toolGroupQuestionId,
+  TURN_FOLLOW_UP_QUESTION_ID,
+  TURN_FOLLOW_UP_THRESHOLD,
+  type ConsolidationGateScores,
+  type MemoryCandidate,
+} from './jev.memory-and-tools.questions';
+import { TOOL_GROUP_NAMES, type ToolGroupName } from '../../middleware/tool-groups';
 import { ObservabilityService } from '../../observability/observability.service';
+
+export interface TurnSelectionInput {
+  userMessage: string;
+  previousAssistantMessage?: string;
+  candidateMemories: readonly MemoryCandidate[];
+  includeToolGroups: boolean;
+}
+
+export interface TurnSelectionResult {
+  selectedMemories: MemoryCandidate[];
+  memoryScores: Record<string, number>;
+  selectedToolGroups: ToolGroupName[];
+  toolGroupScores: Partial<Record<ToolGroupName, number>>;
+  isFollowUp: boolean;
+  followUpProbability: number;
+}
 
 export interface JevClientOptions {
   model?: string;      // default 'jev-latest'; put in config
@@ -347,5 +378,149 @@ export class JevClient {
       candidates.find((c) => trimmedQuery.includes(c.name.toLowerCase()));
 
     return { matched: sub ?? null, confidence: sub ? 0.6 : 0 };
+  }
+
+  /**
+   * Single bundled pre-turn Jev request scoring both candidate memory relevance
+   * (when 6+ memories exist) and tool-domain group relevance in parallel over the same state.
+   * Throws on API/timeout failure so callers can explicitly fail-open.
+   */
+  async selectTurnContext(input: TurnSelectionInput): Promise<TurnSelectionResult> {
+    const hasPreviousAssistantMessage = Boolean(input.previousAssistantMessage?.trim());
+    const questions = buildPreTurnSelectionQuestions({
+      candidateMemories: input.candidateMemories,
+      includeToolGroups: input.includeToolGroups,
+      hasPreviousAssistantMessage,
+    });
+
+    if (Object.keys(questions).length === 0) {
+      return {
+        selectedMemories: [],
+        memoryScores: {},
+        selectedToolGroups: [],
+        toolGroupScores: {},
+        isFollowUp: false,
+        followUpProbability: 0,
+      };
+    }
+
+    const state: Record<string, string> = { userMessage: input.userMessage };
+    if (hasPreviousAssistantMessage && input.previousAssistantMessage) {
+      state['previousAssistantMessage'] = input.previousAssistantMessage;
+    }
+
+    const classifier = new TypeSafeClassifier({
+      questions,
+      model: this.opts.model ?? 'jev-latest',
+      timeout: this.opts.timeoutMs ?? 5000,
+      maxRetries: this.opts.maxRetries ?? 1,
+    });
+
+    const res = await classifier.invoke(state);
+
+    const memoryScores: Record<string, number> = {};
+    const scoredMemories: Array<{ memory: MemoryCandidate; score: number }> = [];
+    input.candidateMemories.forEach((memory, idx) => {
+      const score = res.nouls?.[memoryQuestionId(idx)]?.noul ?? 0;
+      memoryScores[memory.key] = score;
+      if (score >= MEMORY_RELEVANCE_THRESHOLD) {
+        scoredMemories.push({ memory, score });
+      }
+    });
+    scoredMemories.sort((a, b) => b.score - a.score);
+    const selectedMemories = scoredMemories
+      .slice(0, MAX_INJECTED_MEMORIES)
+      .map((entry) => entry.memory);
+
+    const toolGroupScores: Partial<Record<ToolGroupName, number>> = {};
+    const selectedToolGroups: ToolGroupName[] = [];
+    if (input.includeToolGroups) {
+      for (const group of TOOL_GROUP_NAMES) {
+        const score = res.nouls?.[toolGroupQuestionId(group)]?.noul ?? 0;
+        toolGroupScores[group] = score;
+        if (score >= TOOL_GROUP_THRESHOLD) {
+          selectedToolGroups.push(group);
+        }
+      }
+    }
+
+    const followUpProbability =
+      input.includeToolGroups && hasPreviousAssistantMessage
+        ? (res.nouls?.[TURN_FOLLOW_UP_QUESTION_ID]?.noul ?? 0)
+        : 0;
+    const isFollowUp =
+      input.includeToolGroups &&
+      hasPreviousAssistantMessage &&
+      followUpProbability >= TURN_FOLLOW_UP_THRESHOLD;
+
+    this.opts.observability?.setLLMCall('jev-turn-selector', {
+      userMessage: input.userMessage,
+      candidateMemoryCount: input.candidateMemories.length,
+      selectedMemoryKeys: selectedMemories.map((m) => m.key),
+      memoryScores,
+      selectedToolGroups,
+      toolGroupScores,
+      isFollowUp,
+      followUpProbability,
+    });
+
+    return {
+      selectedMemories,
+      memoryScores,
+      selectedToolGroups,
+      toolGroupScores,
+      isFollowUp,
+      followUpProbability,
+    };
+  }
+
+  /**
+   * Stage 1 memory consolidation gate: single bundled Jev request evaluating
+   * durability, transience, coverage, and update/contradiction against existing memories.
+   * Throws on API/timeout failure so callers can explicitly fail-closed.
+   */
+  async evaluateMemoryConsolidationGate(
+    userMessage: string,
+    existingMemories: readonly MemoryCandidate[],
+  ): Promise<ConsolidationGateScores> {
+    const hasExisting = existingMemories.length > 0;
+    const questions = buildMemoryConsolidationQuestions(hasExisting);
+
+    const state: Record<string, string | Record<string, string>> = { userMessage };
+    if (hasExisting) {
+      const existingMap: Record<string, string> = {};
+      for (const mem of existingMemories) {
+        const prefix = mem.category ? `[${mem.category}] ` : '';
+        existingMap[mem.key] = `${prefix}${mem.value}`;
+      }
+      state['existingMemories'] = existingMap;
+    }
+
+    const classifier = new TypeSafeClassifier({
+      questions,
+      model: this.opts.model ?? 'jev-latest',
+      timeout: this.opts.timeoutMs ?? 5000,
+      maxRetries: this.opts.maxRetries ?? 1,
+    });
+
+    const res = await classifier.invoke(state);
+    const scores: ConsolidationGateScores = {
+      hasDurableFact: res.nouls?.[CONSOLIDATION_QUESTION_IDS.hasDurableFact]?.noul ?? 0,
+      isPurelyTransient: res.nouls?.[CONSOLIDATION_QUESTION_IDS.isPurelyTransient]?.noul ?? 0,
+      alreadyCovered: hasExisting
+        ? (res.nouls?.[CONSOLIDATION_QUESTION_IDS.alreadyCovered]?.noul ?? 0)
+        : 0,
+      updatesOrContradicts: hasExisting
+        ? (res.nouls?.[CONSOLIDATION_QUESTION_IDS.updatesOrContradicts]?.noul ?? 0)
+        : 0,
+    };
+
+    this.opts.observability?.setLLMCall('jev-memory-consolidation-gate', {
+      userMessage,
+      existingMemoryCount: existingMemories.length,
+      scores,
+    });
+
+    return scores;
   }
 }

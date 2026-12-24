@@ -1,3 +1,12 @@
+import type { ToolGroupName } from '../middleware/tool-groups';
+
+export interface TurnMemory {
+  key: string;
+  value: string;
+  category?: string | null;
+  source?: 'explicit' | 'inferred';
+}
+
 export interface TurnContext {
   userId: string | null;
   displayName?: string;
@@ -10,6 +19,9 @@ export interface TurnContext {
     baseSalary?: number;
     netIncome?: number;
   };
+  selectedMemories?: TurnMemory[];
+  /** Selected tool domain groups for this turn; `null` or `undefined` means fail-open (all tools). */
+  selectedToolGroups?: ToolGroupName[] | null;
 }
 
 export interface UserProfile {

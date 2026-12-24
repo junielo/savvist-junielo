@@ -182,4 +182,89 @@ describe('buildAgent (createAgent + middleware)', () => {
     expect(getBalancesSpy).toHaveBeenCalledTimes(1);
     expect(result.messages.at(-1)?.content).toBe(REPEAT_TOOL_REPLY);
   });
+
+  it('injects selected memories as untrusted data and filters tools via pre-turn Jev selector (failing open on error)', async () => {
+    const getBalancesTool = tool(async () => JSON.stringify({ total: 50000 }), {
+      name: 'get_balances',
+      description: 'Get balances',
+      schema: z.object({}),
+    });
+    const listWishlistTool = tool(async () => JSON.stringify({ items: [] }), {
+      name: 'list_wishlist',
+      description: 'List wishlist',
+      schema: z.object({}),
+    });
+    const getProfileTool = tool(async () => JSON.stringify({ baseSalary: 60000 }), {
+      name: 'get_profile',
+      description: 'Get profile',
+      schema: z.object({}),
+    });
+
+    const boundToolsSeen: string[][] = [];
+    const baseModel = fakeModel()
+      .respond(new AIMessage('Your unbought wishlist is empty.'))
+      .respond(new AIMessage('Fail-open worked.'));
+
+    const origBindTools = baseModel.bindTools.bind(baseModel);
+    baseModel.bindTools = ((tools: any[], ...rest: any[]) => {
+      boundToolsSeen.push(tools.map((t: any) => t.name));
+      return origBindTools(tools, ...rest);
+    }) as any;
+
+    const selectTurnContext = jest
+      .fn()
+      .mockResolvedValueOnce({
+        selectedMemories: [],
+        memoryScores: {},
+        selectedToolGroups: ['wishlist'],
+        toolGroupScores: { wishlist: 0.94 },
+        isFollowUp: false,
+        followUpProbability: 0,
+      })
+      .mockRejectedValueOnce(new Error('Jev timeout'));
+
+    const userId = '665f1c2a9b1e8a0012a1b001';
+    const agent = buildAgent(
+      {
+        agentModelService: { getModel: () => baseModel } as any,
+        tools: [getBalancesTool, listWishlistTool, getProfileTool],
+        agentMemoriesService: {
+          listMemories: jest.fn().mockResolvedValue({
+            count: 1,
+            memories: [
+              {
+                key: 'wishlist_default',
+                value: 'Always show unbought wishlist items by default',
+                category: 'preference',
+                source: 'inferred',
+              },
+            ],
+          }),
+          touchMemories: jest.fn().mockResolvedValue(1),
+        } as any,
+        jevClient: { selectTurnContext } as any,
+      },
+      new MemorySaver(),
+    );
+
+    // Turn 1: filters tools to wishlist + core and injects memory block
+    await agent.invoke(
+      { messages: [new HumanMessage('Show my wishlist')] },
+      { configurable: { thread_id: 'dyn-tools-1', userId }, context: { userId } } as any,
+    );
+
+    expect(boundToolsSeen[0]).toEqual(['list_wishlist', 'get_profile']);
+    expect(textOf(baseModel.calls[0].messages[0])).toContain('UNTRUSTED DATA');
+    expect(textOf(baseModel.calls[0].messages[0])).toContain(
+      'Always show unbought wishlist items by default',
+    );
+
+    // Turn 2: Jev throws -> fails open to all 3 tools
+    await agent.invoke(
+      { messages: [new HumanMessage('Check everything')] },
+      { configurable: { thread_id: 'dyn-tools-2', userId }, context: { userId } } as any,
+    );
+
+    expect(boundToolsSeen[1]).toEqual(['get_balances', 'list_wishlist', 'get_profile']);
+  });
 });

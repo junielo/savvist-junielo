@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AIMessage, HumanMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { Command } from '@langchain/langgraph';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import type { HITLRequest, HITLResponse } from 'langchain';
@@ -13,6 +13,10 @@ import { CapabilityCheckService } from './capabilities/capability-check.service'
 import { ObservabilityService, ReasoningEvent } from './observability/observability.service';
 import { JevClient } from './intent/classifiers/jev.client';
 import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
+import {
+  formatMemoryNotice,
+  MemoryConsolidationService,
+} from './memory/memory-consolidation.service';
 import { getWrappedServiceTools } from './tools/wrapped-services.tools';
 import { cleanAgentResponse } from './utils/response-cleaner.util';
 import { textOf } from './utils/message-text.util';
@@ -62,6 +66,7 @@ export class AgentService {
     private readonly jevClient?: JevClient,
     @Optional() productSearchService?: ProductSearchService,
     @Optional() private readonly userContextProvider?: MongooseUserContextProvider,
+    @Optional() private readonly memoryConsolidationService?: MemoryConsolidationService,
   ) {
     const tools = getWrappedServiceTools({
       dashboardService: this.dashboardService,
@@ -87,6 +92,8 @@ export class AgentService {
         capabilityService: capabilityCheck,
         config,
         userContext: this.userContextProvider,
+        agentMemoriesService: this.agentMemoriesService,
+        jevClient: this.jevClient,
       },
       checkpointer,
     );
@@ -123,13 +130,18 @@ export class AgentService {
 
         const pending = await this.pendingApproval(config);
         let reply: string;
+        let memoryNotice = '';
 
         if (pending) {
           // The thread is waiting for the user to approve a write: this message is their answer.
+          const resumeConfig = {
+            configurable: { thread_id: p.conversationId, userId: p.userId, skipToolFiltering: true },
+            context: { userId: p.userId, skipToolFiltering: true },
+          };
           const { decisions, resolution, hasSecondaryRequest } = await this.decide(pending, p.text);
           const resumed = await this.agent.invoke(
             new Command({ resume: { decisions } satisfies HITLResponse }),
-            config as any,
+            resumeConfig as any,
           );
           reply = await this.replyFrom(resumed, p.text, p.isAborted);
 
@@ -139,17 +151,46 @@ export class AgentService {
             this.throwIfAborted(p.isAborted);
             const followUp = await this.agent.invoke(
               { messages: [new HumanMessage(p.text)] },
-              config as any,
+              resumeConfig as any,
             );
             reply = this.joinReplies([reply, await this.replyFrom(followUp, p.text, p.isAborted)]);
           }
         } else {
+          // Run Stage 1 Jev consolidation gate in parallel with the agent turn on non-HITL turns.
+          const gatePromise =
+            this.memoryConsolidationService
+              ?.startGate(p.userId, p.text)
+              .catch(() => null) ?? Promise.resolve(null);
+
           const result = await this.agent.invoke({ messages: [new HumanMessage(p.text)] }, config as any);
           reply = await this.replyFrom(result, p.text, p.isAborted);
+
+          const pausedForApproval = this.interruptOf(result) !== null;
+          const usedManageMemory = this.didRunManageMemoryInTurn(result?.messages ?? []);
+
+          if (!pausedForApproval && !usedManageMemory && this.memoryConsolidationService) {
+            this.throwIfAborted(p.isAborted);
+            const gate = await gatePromise;
+            if (gate?.shouldConsolidate) {
+              const today =
+                (result as any)?.turnContext?.today ?? new Date().toISOString().slice(0, 10);
+              const applied = await this.memoryConsolidationService.consolidate({
+                userId: p.userId,
+                userMessage: p.text,
+                assistantReply: cleanAgentResponse(reply),
+                today,
+                gate,
+              });
+              memoryNotice = formatMemoryNotice(applied);
+            }
+          }
         }
 
         this.throwIfAborted(p.isAborted);
-        const cleaned = cleanAgentResponse(reply);
+        let cleaned = cleanAgentResponse(reply);
+        if (memoryNotice) {
+          cleaned = `${cleaned}\n\n${memoryNotice}`;
+        }
         this.observeService.setResponse(cleaned);
         return { reply: cleaned, reasoningSteps: this.observeService.getReasoningSteps() };
       });
@@ -253,6 +294,25 @@ export class AgentService {
       }
     }
     throw new Error('Agent produced no assistant reply');
+  }
+
+  /** True if `manage_memory` was invoked or executed during the current turn's messages. */
+  private didRunManageMemoryInTurn(messages: unknown[]): boolean {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (HumanMessage.isInstance(m)) break;
+      if (ToolMessage.isInstance(m) && m.name === 'manage_memory') {
+        return true;
+      }
+      if (
+        AIMessage.isInstance(m) &&
+        Array.isArray(m.tool_calls) &&
+        m.tool_calls.some((tc) => tc.name === 'manage_memory')
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private joinReplies(replies: string[]): string {

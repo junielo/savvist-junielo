@@ -9,7 +9,9 @@ import {
 } from 'langchain';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
 import { ConfigService } from '@nestjs/config';
+import type { AgentMemoriesService } from '../../../agent-memories/agent-memories.service';
 import { CapabilityCheckService } from '../capabilities/capability-check.service';
+import type { JevClient } from '../intent/classifiers/jev.client';
 import { AgentModelService } from '../llm/agent-model.service';
 import { buildAgentSystemPrompt } from '../llm/prompts/agent.prompt';
 import { observabilityMiddleware } from '../middleware/observability.middleware';
@@ -31,6 +33,8 @@ export interface AgentDeps {
   capabilityService?: CapabilityCheckService;
   config?: ConfigService;
   userContext?: UserContextProvider;
+  agentMemoriesService?: AgentMemoriesService;
+  jevClient?: JevClient;
 }
 
 /**
@@ -54,6 +58,8 @@ export function buildAgent(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
       responseCleanerMiddleware(),
       turnContextMiddleware({
         userContext: deps.userContext,
+        agentMemoriesService: deps.agentMemoriesService,
+        jevClient: deps.jevClient,
         defaultTimeZone: config?.get<string>('AGENT_DEFAULT_TIMEZONE', 'Asia/Manila'),
         defaultLocale: config?.get<string>('AGENT_DEFAULT_LOCALE', 'en'),
         observability,

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Test, TestingModule } from '@nestjs/testing';
-import { AIMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { Command, MemorySaver } from '@langchain/langgraph';
 import { fakeModel } from '@langchain/core/testing';
 import { ConfigService } from '@nestjs/config';
@@ -11,6 +11,7 @@ import { ProductSearchService } from './tools/product-search.service';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { ObservabilityService } from './observability/observability.service';
 import { JevClient } from './intent/classifiers/jev.client';
+import { MemoryConsolidationService } from './memory/memory-consolidation.service';
 import { DashboardService } from '../../dashboard/dashboard.service';
 import { ExpensesService } from '../../expenses/expenses.service';
 import { WishlistService } from '../../wishlist/wishlist.service';
@@ -29,9 +30,18 @@ describe('AgentService', () => {
   let mockExpensesService: any;
   let mockAccountEntriesService: any;
   let mockEntryRecordsService: any;
+  let mockMemoryConsolidationService: any;
 
   beforeEach(async () => {
     mockModel = fakeModel();
+    mockMemoryConsolidationService = {
+      startGate: jest.fn().mockResolvedValue({
+        shouldConsolidate: false,
+        reason: 'no_durable_fact',
+        existingMemories: [],
+      }),
+      consolidate: jest.fn().mockResolvedValue([]),
+    };
     mockJevClient = {
       resolveConfirmationResponse: jest.fn().mockResolvedValue({
         resolution: 'confirm',
@@ -79,6 +89,7 @@ describe('AgentService', () => {
         },
         { provide: JevClient, useValue: mockJevClient },
         { provide: ProductSearchService, useValue: { findProducts: jest.fn() } },
+        { provide: MemoryConsolidationService, useValue: mockMemoryConsolidationService },
         ObservabilityService,
       ],
     }).compile();
@@ -389,6 +400,118 @@ describe('AgentService', () => {
           isAborted: () => true,
         }),
       ).rejects.toThrow('Request cancelled');
+    });
+  });
+
+  describe('memory consolidation & Option B inline notice', () => {
+    const userId = '6adf58efb1a87dfd54b8d3a3';
+
+    it('appends Option B inline notice when consolidation saves an inferred memory', async () => {
+      const agent = (service as any).agent;
+      jest.spyOn(agent, 'getState').mockResolvedValue({ tasks: [] });
+      jest.spyOn(agent, 'invoke').mockResolvedValueOnce({
+        messages: [
+          new HumanMessage('Always show unbought wishlist items by default'),
+          new AIMessage('Sure, here are your unbought wishlist items.'),
+        ],
+        turnContext: { today: '2026-12-25' },
+      });
+
+      mockMemoryConsolidationService.startGate.mockResolvedValueOnce({
+        shouldConsolidate: true,
+        reason: 'ok_new_or_update',
+        existingMemories: [],
+      });
+      mockMemoryConsolidationService.consolidate.mockResolvedValueOnce([
+        {
+          action: 'created',
+          key: 'wishlist_default_unbought',
+          value: 'Always show unbought wishlist items by default',
+        },
+      ]);
+
+      const res = await service.run({
+        userId,
+        conversationId: 'conv-mem-1',
+        text: 'Always show unbought wishlist items by default',
+      });
+
+      expect(mockMemoryConsolidationService.consolidate).toHaveBeenCalledTimes(1);
+      expect(res.reply).toBe(
+        'Sure, here are your unbought wishlist items.\n\n📝 Remembered: Always show unbought wishlist items by default',
+      );
+    });
+
+    it('does not append any notice when nothing is saved', async () => {
+      const agent = (service as any).agent;
+      jest.spyOn(agent, 'getState').mockResolvedValue({ tasks: [] });
+      jest.spyOn(agent, 'invoke').mockResolvedValueOnce({
+        messages: [new HumanMessage('What is my balance?'), new AIMessage('Your balance is PHP 50,000.')],
+      });
+
+      const res = await service.run({
+        userId,
+        conversationId: 'conv-mem-2',
+        text: 'What is my balance?',
+      });
+
+      expect(mockMemoryConsolidationService.consolidate).not.toHaveBeenCalled();
+      expect(res.reply).toBe('Your balance is PHP 50,000.');
+    });
+
+    it('skips consolidation when the turn pauses for HITL approval', async () => {
+      mockMemoryConsolidationService.startGate.mockResolvedValueOnce({
+        shouldConsolidate: true,
+        reason: 'ok_new_or_update',
+        existingMemories: [],
+      });
+      mockModel.respondWithTools([
+        { name: 'create_expense', args: { name: 'Rent', amount: 15000, dayOfMonth: 1 }, id: 'call_p' },
+      ]);
+
+      const res = await service.run({
+        userId,
+        conversationId: 'conv-mem-hitl',
+        text: 'Add Rent 15000 on 1st and always show unbought wishlist',
+      });
+
+      expect(res.reply).toContain('Please confirm');
+      expect(mockMemoryConsolidationService.consolidate).not.toHaveBeenCalled();
+    });
+
+    it('skips consolidation when manage_memory was already called in that turn', async () => {
+      const agent = (service as any).agent;
+      jest.spyOn(agent, 'getState').mockResolvedValue({ tasks: [] });
+      jest.spyOn(agent, 'invoke').mockResolvedValueOnce({
+        messages: [
+          new HumanMessage('Remember that I prefer PHP rounded'),
+          new AIMessage({
+            content: '',
+            tool_calls: [{ id: 'tc_mem', name: 'manage_memory', args: { action: 'save', content: 'Prefer PHP rounded' } }],
+          }),
+          new ToolMessage({
+            tool_call_id: 'tc_mem',
+            name: 'manage_memory',
+            content: JSON.stringify({ success: true }),
+          }),
+          new AIMessage('Got it, I saved that memory.'),
+        ],
+      });
+
+      mockMemoryConsolidationService.startGate.mockResolvedValueOnce({
+        shouldConsolidate: true,
+        reason: 'ok_new_or_update',
+        existingMemories: [],
+      });
+
+      const res = await service.run({
+        userId,
+        conversationId: 'conv-mem-explicit',
+        text: 'Remember that I prefer PHP rounded',
+      });
+
+      expect(mockMemoryConsolidationService.consolidate).not.toHaveBeenCalled();
+      expect(res.reply).toBe('Got it, I saved that memory.');
     });
   });
 });

@@ -190,4 +190,96 @@ describe('JevClient', () => {
       expect(res.hasSecondaryRequest).toBe(true);
     });
   });
+
+  describe('selectTurnContext', () => {
+    it('bundles candidate memory Nouls and tool-group Nouls into a single Jev call and applies thresholds & cap', async () => {
+      const memories = Array.from({ length: 10 }, (_, idx) => ({
+        key: `k${idx}`,
+        value: `Memory ${idx}`,
+        category: 'preference',
+      }));
+
+      const memoryNouls: Record<string, { noul: number }> = {};
+      for (let i = 0; i < 10; i++) {
+        // 9 memories >= 0.55 so cap of 8 is exercised; mem_0 is below threshold
+        memoryNouls[`mem_${i}`] = { noul: i === 0 ? 0.3 : 0.55 + i * 0.04 };
+      }
+
+      mockInvoke.mockResolvedValueOnce({
+        nouls: {
+          ...memoryNouls,
+          tg_balances_accounts: { noul: 0.85 },
+          tg_expenses: { noul: 0.12 },
+          tg_wishlist: { noul: 0.61 },
+          tg_reminders: { noul: 0.05 },
+          tg_analytics_projections: { noul: 0.2 },
+          tg_product_research: { noul: 0.05 },
+          tg_memories: { noul: 0.02 },
+          tg_profile_metrics_logs: { noul: 0.1 },
+          turn_is_follow_up: { noul: 0.15 },
+        },
+      });
+
+      const res = await jevClient.selectTurnContext({
+        userMessage: 'Show my BDO balance and wishlist',
+        previousAssistantMessage: 'Anything else?',
+        candidateMemories: memories,
+        includeToolGroups: true,
+      });
+
+      expect(mockInvoke).toHaveBeenCalledTimes(1);
+      expect(res.selectedMemories).toHaveLength(8);
+      expect(res.selectedMemories[0].key).toBe('k9');
+      expect(res.selectedMemories.some((m) => m.key === 'k0')).toBe(false);
+      expect(res.selectedToolGroups).toEqual(['balances_accounts', 'wishlist']);
+      expect(res.isFollowUp).toBe(false);
+    });
+  });
+
+  describe('evaluateMemoryConsolidationGate', () => {
+    it('evaluates all 4 Nouls when existingMemories are present', async () => {
+      mockInvoke.mockResolvedValueOnce({
+        nouls: {
+          has_durable_fact: { noul: 0.91 },
+          already_covered: { noul: 0.12 },
+          updates_or_contradicts: { noul: 0.08 },
+          is_purely_transient: { noul: 0.05 },
+        },
+      });
+
+      const scores = await jevClient.evaluateMemoryConsolidationGate(
+        'Always show unbought wishlist items',
+        [{ key: 'currency_fmt', value: 'Round PHP amounts', category: 'preference' }],
+      );
+
+      expect(mockInvoke).toHaveBeenCalledTimes(1);
+      expect(scores).toEqual({
+        hasDurableFact: 0.91,
+        alreadyCovered: 0.12,
+        updatesOrContradicts: 0.08,
+        isPurelyTransient: 0.05,
+      });
+    });
+
+    it('sets alreadyCovered and updatesOrContradicts to 0 when existingMemories is empty', async () => {
+      mockInvoke.mockResolvedValueOnce({
+        nouls: {
+          has_durable_fact: { noul: 0.88 },
+          is_purely_transient: { noul: 0.1 },
+        },
+      });
+
+      const scores = await jevClient.evaluateMemoryConsolidationGate(
+        'I am saving 100k for Japan',
+        [],
+      );
+
+      expect(scores).toEqual({
+        hasDurableFact: 0.88,
+        alreadyCovered: 0,
+        updatesOrContradicts: 0,
+        isPurelyTransient: 0.1,
+      });
+    });
+  });
 });
