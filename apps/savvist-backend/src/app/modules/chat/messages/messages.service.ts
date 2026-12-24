@@ -156,6 +156,7 @@ export class MessagesService {
         onEvent: (event) => {
           sendEvent('reasoning', { ...event });
         },
+        isAborted,
       });
 
       if (isAborted && isAborted()) return;

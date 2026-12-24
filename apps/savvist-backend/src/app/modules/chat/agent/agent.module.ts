@@ -22,6 +22,7 @@ import { AccountEntriesModule } from '../../account-entries/account-entries.modu
 import { EntryRecordsModule } from '../../entry-records/entry-records.module';
 import { DailyMetricsModule } from '../../daily-metrics/daily-metrics.module';
 import { RemindersModule } from '../../reminders/reminders.module';
+import { AgentMemoriesModule } from '../../agent-memories/agent-memories.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { ObservabilityService } from './observability/observability.service';
 import { MongooseUserContextProvider } from './persistence/mongoose-user-context.provider';
@@ -38,6 +39,7 @@ import { MongooseUserContextProvider } from './persistence/mongoose-user-context
     EntryRecordsModule,
     DailyMetricsModule,
     RemindersModule,
+    AgentMemoriesModule,
     ObservabilityModule,
   ],
   providers: [

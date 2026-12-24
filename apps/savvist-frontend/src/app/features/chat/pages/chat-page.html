@@ -40,8 +40,10 @@
     <div class="composer-container">
       <app-message-composer
         [disabled]="isComposerDisabled()"
+        [responding]="isResponding()"
         [placeholder]="composerPlaceholder()"
         (send)="onSendMessage($event)"
+        (stop)="onStopStream()"
       />
     </div>
   </mat-drawer-content>

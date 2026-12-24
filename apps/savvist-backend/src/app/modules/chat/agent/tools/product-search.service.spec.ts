@@ -29,7 +29,7 @@ describe('ProductSearchService', () => {
         { provide: ConfigService, useValue: mockConfig },
         {
           provide: ObservabilityService,
-          useValue: { SetLLMToolCall: jest.fn() },
+          useValue: { setLLMToolCall: jest.fn() },
         },
       ],
     }).compile();

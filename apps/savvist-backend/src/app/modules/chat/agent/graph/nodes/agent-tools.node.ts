@@ -3,14 +3,36 @@ import { AgentStateType } from '../agent.state';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { AIMessage, ToolMessage } from '@langchain/core/messages';
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ObservabilityService } from '../../observability/observability.service';
+import { CapabilityCheckService } from '../../capabilities/capability-check.service';
 
 import { translateToolName } from '../../observability/tool-name-translator';
 
 const logger = new Logger('AgentToolsNode');
 const MAX_WEB_CALLS = 6;
 
-export function agentToolsNodeFactory(tools: any[], observability?: ObservabilityService) {
+const WRITE_TOOLS = new Set([
+  'update_account_balance',
+  'create_account_entry',
+  'create_account_entry_batch',
+  'create_expense',
+  'update_expense',
+  'delete_expense',
+  'mark_expenses_paid',
+  'create_wishlist',
+  'create_wishlist_batch',
+  'update_wishlist',
+  'delete_wishlist',
+  'update_base_salary',
+]);
+
+export function agentToolsNodeFactory(
+  tools: any[],
+  observability?: ObservabilityService,
+  capabilityService?: CapabilityCheckService,
+  config?: ConfigService,
+) {
   const toolNode = new ToolNode(tools);
 
   return async function agentToolsNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
@@ -30,24 +52,88 @@ export function agentToolsNodeFactory(tools: any[], observability?: Observabilit
       observability?.setThought(translateToolName(c.name));
     }
 
-    // Intercept propose_* calls
-    const proposalCall = toolCalls.find((c: any) => c.name.startsWith('propose_'));
-    if (proposalCall) {
-      logger.log(`Proposal tool call intercepted: ${proposalCall.name}`);
-      const intentName = proposalCall.name.replace('propose_', '');
+    // Intercept propose_* or direct write tool calls
+    const writeCall = toolCalls.find(
+      (c: any) => c.name.startsWith('propose_') || WRITE_TOOLS.has(c.name),
+    );
+    if (writeCall) {
+      logger.log(`Write/Proposal tool call intercepted: ${writeCall.name}`);
+      const intentName = writeCall.name.startsWith('propose_')
+        ? writeCall.name.replace('propose_', '')
+        : writeCall.name === 'update_base_salary'
+        ? 'update_base_salary'
+        : writeCall.name.includes('expense')
+        ? 'manage_expense'
+        : writeCall.name.includes('wishlist')
+        ? 'manage_wishlist'
+        : 'manage_entry_record';
+
+      if (capabilityService) {
+        const checkResult = await capabilityService.check({
+          intent: intentName,
+          group: 'write',
+          message: lastMessage.content ? String(lastMessage.content) : '',
+          today: state.context?.today ?? '',
+          timeZone: state.context?.timeZone ?? 'Asia/Manila',
+          userId: state.context?.userId ?? undefined,
+          slots: writeCall.args,
+          user: state.context?.user,
+        });
+
+        if (checkResult?.blocked || checkResult?.invalid) {
+          logger.warn(`Write call blocked by capability policy: ${checkResult.reason}`);
+          const toolMessages = toolCalls.map(
+            (c: any) =>
+              new ToolMessage({
+                tool_call_id: c.id ?? `${c.name}_blocked`,
+                name: c.name,
+                content: JSON.stringify({
+                  ok: false,
+                  error: { code: 'policy_blocked', message: checkResult.reason ?? 'Action blocked by policy' },
+                }),
+              }),
+          );
+          return {
+            messages: toolMessages,
+            intentResult: { intent: intentName, group: 'write', capabilityCheck: checkResult },
+          };
+        }
+      }
+
+      // Check large amount threshold
+      const netIncome = state.context?.user?.netIncome ?? state.context?.user?.baseSalary ?? 0;
+      const multiple = config?.get<number>('LARGE_AMOUNT_MULTIPLE', 6) ?? 6;
+      const args = (writeCall.args ?? {}) as Record<string, any>;
+      const amount =
+        args['amount'] ??
+        args['value'] ??
+        (Array.isArray(args['items'])
+          ? args['items'].reduce((s: number, i: any) => s + (i['amount'] || i.amount || 0), 0)
+          : 0);
+      const isLarge = typeof amount === 'number' && netIncome > 0 && amount > multiple * netIncome;
+      const largeWarning = isLarge ? `Amount (${amount}) exceeds threshold (${multiple}x monthly income)` : null;
+
       const toolMessages = toolCalls.map(
         (c: any) =>
           new ToolMessage({
-            tool_call_id: c.id ?? `${c.name}_proposed`,
+            tool_call_id: c.id ?? `${c.name}_staged`,
             name: c.name,
-            content: JSON.stringify({ ok: true, status: 'staged', proposal: c.args }),
+            content: JSON.stringify({
+              ok: true,
+              status: 'staged',
+              proposal: c.args,
+              message: largeWarning
+                ? `Warning: Unusually large amount. ${largeWarning}. Please confirm if you want to proceed with this change.`
+                : 'Please confirm if you want to proceed with this change.',
+            }),
           }),
       );
+
       return {
         messages: toolMessages,
-        pendingProposal: { intent: intentName, slots: proposalCall.args },
+        pendingProposal: { intent: intentName, slots: writeCall.args },
         intentResult: { intent: intentName, group: 'write', capabilityCheck: { blocked: false, invalid: false } },
-        slots: proposalCall.args,
+        slots: writeCall.args,
       };
     }
 

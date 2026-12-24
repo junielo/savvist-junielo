@@ -18,6 +18,37 @@ interface ObservabilityContext {
   listener?: (event: ReasoningEvent) => void;
 }
 
+function sanitizeLogPayload(value: any, depth = 0): any {
+  if (depth > 10 || value === null || value === undefined) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    if (value.length > 5000) {
+      return value.slice(0, 5000) + '... [TRUNCATED]';
+    }
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeLogPayload(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const sanitized: Record<string, any> = {};
+    const sensitiveKeys = /password|secret|token|apikey|authorization|creditcard|cvv|ssn/i;
+    for (const key of Object.keys(value)) {
+      if (sensitiveKeys.test(key)) {
+        sanitized[key] = '[REDACTED]';
+      } else {
+        sanitized[key] = sanitizeLogPayload(value[key], depth + 1);
+      }
+    }
+    return sanitized;
+  }
+  return value;
+}
+
 @Injectable()
 export class ObservabilityService {
   private asyncLocalStorage = new AsyncLocalStorage<ObservabilityContext>();
@@ -28,6 +59,7 @@ export class ObservabilityService {
     orderedThoughts: [],
   };
   private customLogFilePath: string | null = null;
+  private writeQueue: Promise<void> = Promise.resolve();
 
   private getContext(): ObservabilityContext {
     return this.asyncLocalStorage.getStore() ?? this.fallbackContext;
@@ -41,12 +73,12 @@ export class ObservabilityService {
     this.customLogFilePath = filePath;
   }
 
-  SetUserMessage(message: string): void {
+  setUserMessage(message: string): void {
     const ctx = this.getContext();
     ctx.userMessage = message;
   }
 
-  SetExecutedNode(node: string): void {
+  setExecutedNode(node: string): void {
     const ctx = this.getContext();
     ctx.lastNodeKey = node;
     if (!ctx.nodes[node]) {
@@ -54,7 +86,7 @@ export class ObservabilityService {
     }
   }
 
-  SetLLMCall(name: string, value: any): void {
+  setLLMCall(name: string, value: any): void {
     const ctx = this.getContext();
     const targetKey = ctx.lastNodeKey || 'default';
     if (!ctx.nodes[targetKey] || Array.isArray(ctx.nodes[targetKey])) {
@@ -66,7 +98,7 @@ export class ObservabilityService {
     ctx.nodes[targetKey].llmCalls.push({ name, value });
   }
 
-  SetToolCall(name: string, value: any): void {
+  setToolCall(name: string, value: any): void {
     const ctx = this.getContext();
     const targetKey = ctx.lastNodeKey || 'default';
     if (!ctx.nodes[targetKey] || Array.isArray(ctx.nodes[targetKey])) {
@@ -78,7 +110,7 @@ export class ObservabilityService {
     ctx.nodes[targetKey].toolCalls.push({ name, value });
   }
 
-  SetLLMToolCall(name: string, value: any): void {
+  setLLMToolCall(name: string, value: any): void {
     const ctx = this.getContext();
     const targetKey = ctx.lastNodeKey || 'default';
     if (!ctx.nodes[targetKey] || Array.isArray(ctx.nodes[targetKey])) {
@@ -90,7 +122,7 @@ export class ObservabilityService {
     ctx.nodes[targetKey].llmToolCalls.push({ name, value });
   }
 
-  SetThought(thought: string | any): void {
+  setThought(thought: string | any): void {
     const ctx = this.getContext();
     const targetKey = ctx.lastNodeKey || 'default';
     if (!ctx.nodes[targetKey] || Array.isArray(ctx.nodes[targetKey])) {
@@ -119,14 +151,14 @@ export class ObservabilityService {
     }
   }
 
-  SetResponse(response: string): void {
+  async setResponse(response: string): Promise<void> {
     const ctx = this.getContext();
-    const logEntry = {
+    const logEntry = sanitizeLogPayload({
       userMessage: ctx.userMessage,
       nodes: ctx.nodes,
       response,
       timestamp: new Date().toISOString(),
-    };
+    });
 
     const srcDirPath = path.join(process.cwd(), 'apps/savvist-backend/src/app/modules/chat/agent/observability');
     let dirPath = __dirname;
@@ -134,68 +166,39 @@ export class ObservabilityService {
       dirPath = srcDirPath;
     }
     const filePath = this.customLogFilePath ?? path.join(dirPath, 'logs.json');
+    const MAX_LOGS = 100;
 
-    try {
-      if (!fs.existsSync(dirPath)) {
-        fs.mkdirSync(dirPath, { recursive: true });
-      }
+    this.writeQueue = this.writeQueue
+      .then(async () => {
+        try {
+          await fs.promises.mkdir(dirPath, { recursive: true });
 
-      let logs: any[] = [];
-      if (fs.existsSync(filePath)) {
-        const fileContent = fs.readFileSync(filePath, 'utf-8');
-        if (fileContent.trim()) {
-          const parsed = JSON.parse(fileContent);
-          if (Array.isArray(parsed)) {
-            logs = parsed;
+          let logs: any[] = [];
+          if (fs.existsSync(filePath)) {
+            const fileContent = await fs.promises.readFile(filePath, 'utf-8');
+            if (fileContent.trim()) {
+              const parsed = JSON.parse(fileContent);
+              if (Array.isArray(parsed)) {
+                logs = parsed;
+              }
+            }
           }
+
+          logs.push(logEntry);
+          if (logs.length > MAX_LOGS) {
+            logs = logs.slice(logs.length - MAX_LOGS);
+          }
+
+          await fs.promises.writeFile(filePath, JSON.stringify(logs, null, 2), 'utf-8');
+        } catch (error) {
+          console.error('Failed to write observability logs:', error);
         }
-      }
+      })
+      .catch((error) => {
+        console.error('Observability write queue error:', error);
+      });
 
-      logs.push(logEntry);
-      fs.writeFileSync(filePath, JSON.stringify(logs, null, 2), 'utf-8');
-    } catch (error) {
-      console.error('Failed to write observability logs:', error);
-    }
-  }
-
-  setUserMessage(message: string): void {
-    this.SetUserMessage(message);
-  }
-
-  setExecutedNode(node: string): void {
-    this.SetExecutedNode(node);
-  }
-
-  setLLMCall(name: string, value: any): void {
-    this.SetLLMCall(name, value);
-  }
-
-  llmCall(name: string, value: any): void {
-    this.SetLLMCall(name, value);
-  }
-
-  setToolCall(name: string, value: any): void {
-    this.SetToolCall(name, value);
-  }
-
-  toolCall(name: string, value: any): void {
-    this.SetToolCall(name, value);
-  }
-
-  setLLMToolCall(name: string, value: any): void {
-    this.SetLLMToolCall(name, value);
-  }
-
-  llmToolCall(name: string, value: any): void {
-    this.SetLLMToolCall(name, value);
-  }
-
-  setThought(thought: string | any): void {
-    this.SetThought(thought);
-  }
-
-  setResponse(response: string): void {
-    this.SetResponse(response);
+    return this.writeQueue;
   }
 
   reset(): void {

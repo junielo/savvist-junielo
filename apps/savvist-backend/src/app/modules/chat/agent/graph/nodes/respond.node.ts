@@ -62,7 +62,7 @@ const UNCERTAINTY_REGEX = /what (should|do) i (need to |)?do|what is to do now|w
 
 export const respondNodeFactory = (options?: RespondNodeOptions) => {
   return async function respondNode(state: AgentStateType): Promise<Partial<AgentStateType>> {
-    options?.observability?.SetExecutedNode('respond');
+    options?.observability?.setExecutedNode('respond');
     const ir = state.intentResult;
     const cap = ir?.capabilityCheck;
     const resolution = state.pending_action?.resolution;

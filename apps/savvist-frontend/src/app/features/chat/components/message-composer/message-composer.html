@@ -1,5 +1,5 @@
 <div class="composer-container">
-  <div class="composer-pill" [class.disabled]="disabled()">
+  <div class="composer-pill" [class.disabled]="disabled() && !responding()">
     <textarea
       #textareaEl
       class="composer-input"
@@ -7,20 +7,31 @@
       (ngModelChange)="text.set($event)"
       (keydown)="onKeydown($event)"
       [placeholder]="placeholder()"
-      [disabled]="disabled()"
-      [attr.disabled]="disabled() ? true : null"
+      [disabled]="disabled() && !responding()"
+      [attr.disabled]="disabled() && !responding() ? true : null"
       maxlength="8000"
       rows="1"
       aria-label="Message your assistant"
     ></textarea>
-    <button
-      mat-icon-button
-      class="send-btn"
-      [disabled]="isSendDisabled()"
-      (click)="triggerSend()"
-      aria-label="Send message"
-    >
-      <mat-icon>send</mat-icon>
-    </button>
+    @if (responding()) {
+      <button
+        mat-icon-button
+        class="stop-btn"
+        (click)="stop.emit()"
+        aria-label="Stop generating"
+      >
+        <mat-icon>stop</mat-icon>
+      </button>
+    } @else {
+      <button
+        mat-icon-button
+        class="send-btn"
+        [disabled]="isSendDisabled()"
+        (click)="triggerSend()"
+        aria-label="Send message"
+      >
+        <mat-icon>send</mat-icon>
+      </button>
+    }
   </div>
 </div>

@@ -21,6 +21,8 @@ import { MessageComposer } from '../components/message-composer/message-composer
 import { ChatMessage } from '../models/chat-message';
 import { ConversationsService } from '../services/conversations.service';
 import { MessagesService, toChatMessage, MessageDto } from '../services/messages.service';
+import { MatDialog } from '@angular/material/dialog';
+import { SharedDialog } from '../../../shared/layout/shared-dialog/shared-dialog';
 
 @Component({
   selector: 'app-chat-page',
@@ -42,6 +44,7 @@ export class ChatPage implements OnInit, OnDestroy {
   private readonly breakpointObserver = inject(BreakpointObserver);
   private readonly conversationsService = inject(ConversationsService);
   private readonly messagesService = inject(MessagesService);
+  private readonly dialog = inject(MatDialog);
   private breakpointSub?: Subscription;
   private activeStreamAbortController?: AbortController;
   private pendingSessionId: string | null = null;
@@ -99,15 +102,18 @@ export class ChatPage implements OnInit, OnDestroy {
   });
 
   readonly isComposerDisabled = computed(() => {
-    return this.isResponding() || !this.activeId();
+    return this.isResponding();
   });
 
   readonly composerPlaceholder = computed(() => {
-    if (!this.activeId()) {
-      return 'Select a session to message your assistant...';
-    }
     if (this.isResponding()) {
       return 'Assistant is responding...';
+    }
+    if (this.sessions().length === 0) {
+      return 'Message your assistant to start chatting...';
+    }
+    if (!this.activeId()) {
+      return 'Select a session to message your assistant...';
     }
     return 'Message your assistant ...';
   });
@@ -125,6 +131,10 @@ export class ChatPage implements OnInit, OnDestroy {
     this.activeStreamAbortController?.abort();
   }
 
+  protected onStopStream(): void {
+    this.activeStreamAbortController?.abort();
+  }
+
   private async loadMessages(sessionId: string): Promise<void> {
     try {
       const messages = await this.messagesService.findAll(sessionId);
@@ -133,6 +143,13 @@ export class ChatPage implements OnInit, OnDestroy {
         [sessionId]: messages,
       }));
     } catch {
+      this.dialog.open(SharedDialog, {
+        data: {
+          type: 'Error',
+          title: 'Failed to Load Messages',
+          message: 'Could not load conversation messages. Please try again.',
+        },
+      });
       this.messagesBySession.update((map) => ({
         ...map,
         [sessionId]: [],
@@ -166,7 +183,13 @@ export class ChatPage implements OnInit, OnDestroy {
         this.mobileDrawerOpen.set(false);
       }
     } catch {
-      // Handle error if needed
+      this.dialog.open(SharedDialog, {
+        data: {
+          type: 'Error',
+          title: 'Failed to Create Chat',
+          message: 'Could not create a new chat session. Please try again.',
+        },
+      });
     }
   }
 
@@ -174,7 +197,13 @@ export class ChatPage implements OnInit, OnDestroy {
     try {
       await this.conversationsService.update(event.id, { title: event.title });
     } catch {
-      // Handle error if needed
+      this.dialog.open(SharedDialog, {
+        data: {
+          type: 'Error',
+          title: 'Failed to Rename Chat',
+          message: 'Could not update the chat title. Please try again.',
+        },
+      });
     }
   }
 
@@ -203,7 +232,13 @@ export class ChatPage implements OnInit, OnDestroy {
         }
       }
     } catch {
-      // Handle error if needed
+      this.dialog.open(SharedDialog, {
+        data: {
+          type: 'Error',
+          title: 'Failed to Delete Chat',
+          message: 'Could not delete the chat session. Please try again.',
+        },
+      });
     }
   }
 
@@ -250,6 +285,7 @@ export class ChatPage implements OnInit, OnDestroy {
     this.activeStreamAbortController = abortController;
 
     let wasAborted = false;
+    let receivedCompleteOrError = false;
 
     try {
       await this.messagesService.sendStream(
@@ -315,6 +351,7 @@ export class ChatPage implements OnInit, OnDestroy {
               });
             }
           } else if (event.type === 'complete') {
+            receivedCompleteOrError = true;
             const data = event.data as {
               assistantMessage?: MessageDto;
               reasoningSteps?: string[];
@@ -338,6 +375,7 @@ export class ChatPage implements OnInit, OnDestroy {
               });
             }
           } else if (event.type === 'error') {
+            receivedCompleteOrError = true;
             const data = event.data as { message?: string };
             const message = data.message;
             const sid = targetSessionId || this.activeId() || 'temp_loading';
@@ -398,6 +436,18 @@ export class ChatPage implements OnInit, OnDestroy {
         };
       });
     } finally {
+      if (!wasAborted && !receivedCompleteOrError) {
+        const sid = targetSessionId || this.activeId() || 'temp_loading';
+        this.messagesBySession.update((map) => {
+          const sessionMsgs = map[sid] || [];
+          const updated = sessionMsgs.map((m: ChatMessage) =>
+            m.id === optimisticAsstId && m.status === 'streaming'
+              ? { ...m, content: 'Stream closed unexpectedly. Please retry.', status: 'error' as const }
+              : m
+          );
+          return { ...map, [sid]: updated };
+        });
+      }
       if (this.activeStreamAbortController === abortController) {
         this.isResponding.set(false);
         this.activeStreamAbortController = undefined;
@@ -418,14 +468,25 @@ export class ChatPage implements OnInit, OnDestroy {
 
     const failedMsg = messages[failedIndex];
     let retryContent = failedMsg.content;
+    let userMsgIdToDismiss: string | undefined;
+
     if (failedMsg.role === 'assistant') {
       for (let i = failedIndex - 1; i >= 0; i--) {
         if (messages[i].role === 'user') {
           retryContent = messages[i].content;
+          userMsgIdToDismiss = messages[i].id;
           break;
         }
       }
     }
+
+    this.messagesBySession.update((map) => {
+      const sessionMsgs = map[activeId] || [];
+      const filtered = sessionMsgs.filter(
+        (m) => m.id !== msgId && m.id !== userMsgIdToDismiss
+      );
+      return { ...map, [activeId]: filtered };
+    });
 
     await this.onSendMessage(retryContent);
   }

@@ -7,7 +7,7 @@ describe('stateGuardNode', () => {
 
   beforeEach(() => {
     mockObservability = new ObservabilityService();
-    jest.spyOn(mockObservability, 'SetExecutedNode').mockImplementation();
+    jest.spyOn(mockObservability, 'setExecutedNode').mockImplementation();
   });
 
   it('resets leftovers including rewrittenQuery and readResult for a new request', async () => {
@@ -35,7 +35,7 @@ describe('stateGuardNode', () => {
       recentToolCallKeys: [],
       pendingProposal: null,
     });
-    expect(mockObservability.SetExecutedNode).toHaveBeenCalledWith('stateGuardNode');
+    expect(mockObservability.setExecutedNode).toHaveBeenCalledWith('stateGuardNode');
   });
 
   it('preserves state when awaiting clarification within the turn limit', async () => {

@@ -6,7 +6,7 @@ import { WrappedServiceToolsDeps } from './types';
 import { listMemoriesHelper } from '../helper';
 
 export function getWrappedMemoriesTools(deps: WrappedServiceToolsDeps) {
-  const { observability } = deps;
+  const { agentMemoriesService, observability } = deps;
 
   const listMemoriesTool = tool(
     async (args, config) => {
@@ -16,7 +16,7 @@ export function getWrappedMemoriesTools(deps: WrappedServiceToolsDeps) {
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await listMemoriesHelper(userId, args as any, observability);
+        return await listMemoriesHelper(userId, args as any, agentMemoriesService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }

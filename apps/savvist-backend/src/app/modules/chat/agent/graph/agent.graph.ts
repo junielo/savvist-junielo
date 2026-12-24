@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { StateGraph, START, END } from '@langchain/langgraph';
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
+import { ConfigService } from '@nestjs/config';
 import { AgentState } from './agent.state';
 import {
   routeAfterAgentPlan,
@@ -42,6 +43,7 @@ export interface AgentDeps extends ClassifyIntentDeps {
   replyWriter?: ReplyWriter;
   observability?: ObservabilityService;
   capabilityService?: CapabilityCheckService;
+  config?: ConfigService;
   jevClient?: JevClient;
   agentModelService?: AgentModelService;
   agentTools?: any[];
@@ -72,7 +74,7 @@ export function buildGraph(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
         observability: deps.observability,
       }),
     )
-    .addNode('agent-tools', agentToolsNodeFactory(tools, deps.observability))
+    .addNode('agent-tools', agentToolsNodeFactory(tools, deps.observability, deps.capabilityService, deps.config))
 
     .addEdge(START, 'load-context')
     .addEdge('load-context', 'state-guard')

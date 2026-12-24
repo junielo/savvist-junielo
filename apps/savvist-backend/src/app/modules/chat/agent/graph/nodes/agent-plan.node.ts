@@ -6,6 +6,7 @@ import { SystemMessage, AIMessage } from '@langchain/core/messages';
 import { Logger } from '@nestjs/common';
 import { ObservabilityService } from '../../observability/observability.service';
 import { cleanAgentResponse } from '../../utils/response-cleaner.util';
+import { windowConversationHistory } from '../../utils/history-window.util';
 
 const logger = new Logger('AgentPlanNode');
 const MAX_AGENT_STEPS = 8;
@@ -36,7 +37,8 @@ export function agentPlanNodeFactory(deps: AgentPlanDeps) {
     }
 
     const filteredMessages = state.messages.filter((m) => !SystemMessage.isInstance(m));
-    const messages = [new SystemMessage(buildAgentSystemPrompt()), ...filteredMessages];
+    const windowedMessages = windowConversationHistory(filteredMessages, { maxTurns: 10 });
+    const messages = [new SystemMessage(buildAgentSystemPrompt()), ...windowedMessages];
 
     try {
       observability?.setThought('Thinking ...');

@@ -6,6 +6,7 @@ import { signal } from '@angular/core';
 import { ChatPage } from './chat-page';
 import { ConversationsService } from '../services/conversations.service';
 import { MessagesService } from '../services/messages.service';
+import { SharedDialog } from '../../../shared/layout/shared-dialog/shared-dialog';
 
 describe('ChatPage', () => {
   let component: ChatPage;
@@ -208,27 +209,61 @@ describe('ChatPage', () => {
     );
   });
 
-  it('should disable composer textarea and show appropriate placeholder when no session is active', () => {
+  it('should keep composer enabled and show appropriate placeholder when zero conversations exist', () => {
     mockConversationsService.conversations.set([]);
     component.activeId.set(null);
     fixture.detectChanges();
 
     const textarea = fixture.nativeElement.querySelector('textarea.composer-input') as HTMLTextAreaElement;
     expect(textarea).toBeTruthy();
-    expect(textarea.disabled).toBe(true);
-    expect(textarea.placeholder).toBe('Select a session to message your assistant...');
+    expect(textarea.disabled).toBe(false);
+    expect(textarea.placeholder).toBe('Message your assistant to start chatting...');
   });
 
-  it('should set activeId to null and disable composer when all sessions are deleted', async () => {
-    mockConversationsService.conversations.set([]);
-    fixture.detectChanges();
-    await fixture.whenStable();
+  it('should abort active stream when onStopStream is called', async () => {
+    mockMessagesService.sendStream.mockImplementationOnce(async (_convId, _content, _onEvent, signal: AbortSignal) => {
+      await new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    });
 
-    expect(component.activeId()).toBeNull();
-    const textarea = fixture.nativeElement.querySelector('textarea.composer-input') as HTMLTextAreaElement;
-    expect(textarea).toBeTruthy();
-    expect(textarea.disabled).toBe(true);
-    expect(textarea.placeholder).toBe('Select a session to message your assistant...');
+    component.activeId.set('conv1');
+    const sendPromise = component['onSendMessage']('Testing stop');
+    expect(component.isResponding()).toBe(true);
+
+    component['onStopStream']();
+    await sendPromise;
+
+    expect(component.isResponding()).toBe(false);
+  });
+
+  it('should open shared dialog when conversation action fails', async () => {
+    mockConversationsService.create.mockRejectedValueOnce(new Error('Network error'));
+    await component['onCreateSession']();
+    expect(mockMatDialog.open).toHaveBeenCalledWith(
+      SharedDialog,
+      expect.objectContaining({
+        data: expect.objectContaining({ type: 'Error' }),
+      }),
+    );
+  });
+
+  it('should transition streaming message to error state on unexpected stream drop', async () => {
+    mockMessagesService.sendStream.mockImplementationOnce(async () => {
+      // finishes without firing complete or error event
+    });
+
+    component.activeId.set('conv1');
+    await component['onSendMessage']('Drop test');
+
+    const msgs = component.messagesBySession()['conv1'];
+    const lastMsg = msgs[msgs.length - 1];
+    expect(lastMsg.status).toBe('error');
+    expect(lastMsg.content).toContain('Stream closed unexpectedly');
   });
 
   it('should keep only one streaming assistant bubble after the meta event arrives', async () => {

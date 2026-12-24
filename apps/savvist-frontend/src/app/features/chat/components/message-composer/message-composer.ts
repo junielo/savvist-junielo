@@ -23,8 +23,10 @@ import { MatIconModule } from '@angular/material/icon';
 })
 export class MessageComposer {
   readonly disabled = input(false);
+  readonly responding = input(false);
   readonly placeholder = input('Message your assistant ...');
   readonly send = output<string>();
+  readonly stop = output<void>();
 
   protected readonly text = signal('');
   readonly textareaRef = viewChild<ElementRef<HTMLTextAreaElement>>('textareaEl');

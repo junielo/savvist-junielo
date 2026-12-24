@@ -256,22 +256,31 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
   const cashflowProjectionTool = tool(
     async (args, config) => {
       const userIdStr = (config?.configurable as any)?.userId;
-      if (!userIdStr) return { error: 'User ID not found' };
+      if (!userIdStr) return { ok: false, error: { code: 'missing_user_data', message: 'User ID not found' } };
       try {
         const userId = new Types.ObjectId(userIdStr);
         const [balances, profile, expenses, dailyMetricsRes] = await Promise.all([
-          getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability),
-          getProfileHelper(userId, usersService, observability),
-          getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability),
-          getDailyMetricsHelper(userId, 84, dailyMetricsService, observability), // Up to 12 weeks (84 days) of history
+          getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
+          getProfileHelper(userId, usersService, observability).catch(() => null),
+          getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability).catch(() => null),
+          getDailyMetricsHelper(userId, 84, dailyMetricsService, observability).catch(() => null),
         ]);
-        const opening = (balances as any).summary?.actualCash ?? 10000;
-        const income = profile?.baseSalary ?? 30000;
+        const opening = (balances as any)?.summary?.actualCash ?? (balances as any)?.total;
+        const income = profile?.baseSalary ?? profile?.netIncome;
+        if (opening === undefined || opening === null || income === undefined || income === null) {
+          return {
+            ok: false,
+            error: {
+              code: 'missing_user_data',
+              message: 'User cash balance and base salary/income profile must be configured before running cashflow projections.',
+            },
+          };
+        }
         const salaryDays = [profile?.salaryDay1, profile?.salaryDay2].filter((d): d is number => typeof d === 'number');
         const resolvedSalaryDays = salaryDays.length > 0 ? salaryDays : [15, 30];
         
         const setAside = args.includeSavingsSetAside
-          ? ((profile as any)?.savingsSetAside ?? (profile as any)?.setAside ?? (income * 0.1))
+          ? ((profile as any)?.savingsSetAside ?? (profile as any)?.setAside ?? 0)
           : 0;
         
         const whatIfInflows = Array.isArray(args.extraInflows)
@@ -295,7 +304,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
           openingBalance: opening,
           netSalaryMonthly: income,
           salaryDays: resolvedSalaryDays,
-          expenses: ((expenses as any).matched ?? []).map((e: any) => ({
+          expenses: ((expenses as any)?.matched ?? []).map((e: any) => ({
             name: e.name,
             amount: e.amount,
             dayOfMonth: e.dayOfMonth,
@@ -330,22 +339,88 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
   );
 
   const compareScenariosTool = tool(
-    async (args) => {
+    async (args, config) => {
+      const userIdStr = (config?.configurable as any)?.userId;
+      if (!userIdStr) {
+        return { ok: false, error: { code: 'missing_user_data', message: 'User ID not found' } };
+      }
       try {
+        const userId = new Types.ObjectId(userIdStr);
+        const [balances, profile, expenses, dailyMetricsRes] = await Promise.all([
+          getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
+          getProfileHelper(userId, usersService, observability).catch(() => null),
+          getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability).catch(() => null),
+          getDailyMetricsHelper(userId, 84, dailyMetricsService, observability).catch(() => null),
+        ]);
+
+        const opening = (balances as any)?.summary?.actualCash ?? (balances as any)?.total;
+        const income = profile?.baseSalary ?? profile?.netIncome;
+        if (opening === undefined || opening === null || income === undefined || income === null) {
+          return {
+            ok: false,
+            error: {
+              code: 'missing_user_data',
+              message: 'User cash balance and base salary/income profile must be configured before comparing scenarios.',
+            },
+          };
+        }
+
+        const today = profile?.today ?? new Date().toISOString().slice(0, 10);
+        const salaryDays = [profile?.salaryDay1, profile?.salaryDay2].filter((d): d is number => typeof d === 'number');
+        const resolvedSalaryDays = salaryDays.length > 0 ? salaryDays : [15, 30];
+        const expensesList = ((expenses as any)?.matched ?? []).map((e: any) => ({
+          name: e.name,
+          amount: e.amount,
+          dayOfMonth: e.dayOfMonth,
+        }));
+        const metricsList = (dailyMetricsRes as any)?.metrics ?? [];
+        const historicalMetrics = metricsList.map((m: any) => ({
+          day: m.day,
+          actualCash: m.actualCash,
+        }));
+
         const scenariosInput = args.scenarios ?? [];
         const scenarios = scenariosInput.map((s: any) => {
           const totalAmount = Array.isArray(s.amounts) ? s.amounts.reduce((a: number, b: number) => a + b, 0) : 0;
-          const verdict = totalAmount <= 50000 ? 'affordable' : 'shortfall';
+          const deadline = s.deadline ?? new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+          
+          const includeSavings = s.allowSavings ?? args.includeSavings ?? false;
+          const setAside = includeSavings ? ((profile as any)?.savingsSetAside ?? (profile as any)?.setAside ?? 0) : 0;
+
+          const whatIfInflows = [{
+            date: deadline,
+            amount: -totalAmount,
+            description: `Scenario cost: ${s.label}`,
+          }];
+
+          const proj = cashflowProjection({
+            fromDate: today,
+            toDate: deadline,
+            openingBalance: opening,
+            netSalaryMonthly: income,
+            salaryDays: resolvedSalaryDays,
+            expenses: expensesList,
+            setAside,
+            whatIfInflows,
+            historicalMetrics,
+          });
+
+          const minLiquid = proj.lowestPoint.balance;
+          const endLiquid = proj.endPosition;
+          const verdict = minLiquid >= 0 ? 'affordable' : 'shortfall';
+          const gap = minLiquid < 0 ? Math.abs(minLiquid) : 0;
+
           return {
             label: s.label,
             verdict,
-            endLiquid: 80000 - totalAmount,
-            minLiquid: 50000 - totalAmount,
-            gap: totalAmount > 50000 ? totalAmount - 50000 : 0,
+            endLiquid,
+            minLiquid,
+            gap,
             amounts: s.amounts ?? [],
-            deadline: s.deadline,
+            deadline,
           };
         });
+
         const affordableScenarios = scenarios.filter((s: any) => s.verdict === 'affordable');
         let recommended: string | undefined;
         if (affordableScenarios.length > 0) {
@@ -353,6 +428,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
         } else if (scenarios.length > 0) {
           recommended = scenarios.reduce((prev: any, curr: any) => curr.gap < prev.gap ? curr : prev).label;
         }
+
         return {
           ok: true,
           data: {
@@ -367,7 +443,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
     {
       name: 'compare_scenarios',
       description:
-        'Compare multiple financial, budgeting, or purchase scenarios side by side (e.g., "buy all now", "phase by priority", or "skip optional parts"). Evaluates scenarios across liquid balances, affordability verdicts, minimum liquid points, gaps, and produces a code-rule-based recommendation (highest verdict with the smallest cut/gap).',
+        'Compare multiple financial, budgeting, or purchase scenarios side by side against the user\'s live financial state (available cash, income, recurring expenses, and savings policy). Evaluates scenarios across liquid balances, affordability verdicts, minimum liquid points, gaps, and produces a code-rule-based recommendation.',
       schema: z.object({
         scenarios: z
           .array(
@@ -380,6 +456,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
           )
           .min(1, 'At least one scenario must be provided for comparison')
           .describe('Array of financial scenarios to compare side by side'),
+        includeSavings: z.boolean().optional().describe('Optional flag whether savings set-aside is included globally for comparison'),
       }).passthrough(),
     }
   );

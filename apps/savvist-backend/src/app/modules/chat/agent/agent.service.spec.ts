@@ -22,6 +22,7 @@ import { AccountEntriesService } from '../../account-entries/account-entries.ser
 import { EntryRecordsService } from '../../entry-records/entry-records.service';
 import { DailyMetricsService } from '../../daily-metrics/daily-metrics.service';
 import { RemindersService } from '../../reminders/reminders.service';
+import { AgentMemoriesService } from '../../agent-memories/agent-memories.service';
 
 describe('AgentService', () => {
   let service: AgentService;
@@ -39,6 +40,7 @@ describe('AgentService', () => {
     mockQueryRewriter = {
       rewrite: jest.fn(),
       extractSecondaryQuery: jest.fn().mockResolvedValue('show me all the list of my expense'),
+      splitCompoundQueries: jest.fn().mockResolvedValue(['single query']),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -58,6 +60,7 @@ describe('AgentService', () => {
         { provide: EntryRecordsService, useValue: { findByDate: jest.fn() } },
         { provide: DailyMetricsService, useValue: { getTrend: jest.fn() } },
         { provide: RemindersService, useValue: { findAll: jest.fn() } },
+        { provide: AgentMemoriesService, useValue: { findAll: jest.fn() } },
 
         { provide: ReplyWriter, useValue: { writeReply: jest.fn() } },
         { provide: CapabilityCheckService, useValue: { check: jest.fn().mockResolvedValue({ blocked: false, invalid: false }) } },
@@ -342,6 +345,64 @@ describe('AgentService', () => {
       ]);
       expect(res.reasoningSteps).toEqual(['Checking account balances']);
       expect(res.reply).toBe('Your balance is 1000.');
+    });
+
+    it('executes compound sub-queries sequentially on the shared thread without parallel races and combines output', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({ next: [], tasks: [] });
+      mockQueryRewriter.splitCompoundQueries = jest
+        .fn()
+        .mockResolvedValue(['query one', 'query two', 'query three']);
+
+      const invokeSpy = jest.spyOn(graph, 'invoke');
+      invokeSpy.mockResolvedValueOnce({
+        messages: [new AIMessage('Result one')],
+        intentResult: { intent: 'read_1' },
+      });
+      invokeSpy.mockResolvedValueOnce({
+        messages: [new AIMessage('Result two')],
+        intentResult: { intent: 'read_2' },
+      });
+      invokeSpy.mockResolvedValueOnce({
+        messages: [new AIMessage('Result three')],
+        intentResult: { intent: 'read_3' },
+      });
+
+      const res = await service.runStream({
+        userId: 'user-1',
+        conversationId: 'conv-seq-1',
+        text: 'query one and query two and query three',
+      });
+
+      expect(invokeSpy).toHaveBeenCalledTimes(3);
+      expect(res.reply).toBe('Result one\n\nResult two\n\nResult three');
+    });
+
+    it('surfaces genuine non-checkpoint errors from getState instead of silently swallowing them', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockRejectedValue(new Error('Database connection exploded'));
+
+      await expect(
+        service.runStream({
+          userId: 'user-1',
+          conversationId: 'conv-err-1',
+          text: 'hello',
+        }),
+      ).rejects.toThrow('Database connection exploded');
+    });
+
+    it('halts execution immediately and throws when isAborted is true', async () => {
+      const graph = (service as any).graph;
+      jest.spyOn(graph, 'getState').mockResolvedValue({ next: [], tasks: [] });
+
+      await expect(
+        service.runStream({
+          userId: 'user-1',
+          conversationId: 'conv-abort-1',
+          text: 'hello',
+          isAborted: () => true,
+        }),
+      ).rejects.toThrow('Request cancelled');
     });
   });
 });

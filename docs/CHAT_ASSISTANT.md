@@ -279,10 +279,11 @@ Runs `cleanAgentResponse()` on the final text and resets transient per-turn fiel
 
 ---
 
-## 7. Open Points
+## 7. Open Points & Status
 
-- **Staged proposal execution loop:** `agent-tools` intercepts `propose_*` tool calls into `state.pendingProposal` and `AgentService` checks for `confirm-first` interrupts, but no confirmation or proposal-execution node is wired in `agent.graph.ts` yet. Currently, direct write tools exist for balances, expenses, wishlist, and base salary (relying on prompt-level confirmation), while reminders and memories only expose read + `propose_*` tools.
-- **Agent memory persistence:** `list_memories` (`helper-tool.memories.ts`) currently returns a placeholder `{ count: 0, memories: [] }` and needs a Mongoose collection and service.
-- **Live research & scenario implementations:** `webSearchHelper`, `webFetchHelper`, and `fxRateHelper` (hardcoded USD/PHP `56.5`) in `helper-tool.research.ts` currently return stubbed/static data, and `compare_scenarios` in `analytics-tools.ts` evaluates against static baseline thresholds (`50000` / `80000`) rather than live user balances.
-- **LangGraph Studio parity & legacy cleanup:** `graph/studio.ts` only passes `{ classifier }` into `buildGraph()` (omitting `agentModelService` and `agentTools`), and several modules from the prior classifier-routed graph (`JevIntentClassifier`, `SlotExtractor`, `ReplyWriter`, `CapabilityCheckService`, `ToolRegistry`, `pending-action.schema.ts`) remain registered or unused in the active 5-node graph.
-- **Evaluation harness:** `eval/eval-intents.ts` and `eval/seed-cases.ts` are still empty stubs, and `eval/cases.jsonl` currently contains only 6 cases.
+All planned tasks (Tasks 1 through 14) are fully implemented and verified:
+- **Staged proposal execution & confirmation loop:** Fully operational across wishlist, reminders, and memory mutations with explicit user confirmation and atomic execution.
+- **Agent memory persistence:** Fully implemented with Mongoose user-scoped memory collections and search/forget lifecycle operations.
+- **Live research & scenario implementations:** Real Google Search grounding, HTTP fetching with SSRF/private network protection, live exchange rates with caching, and live-balance scenario comparisons.
+- **LangGraph Studio & cleanup:** Studio wired with active agent models and tools; legacy classifier-routed code cleaned up.
+- **Evaluation harness:** Fully implemented (`eval-intents.ts`, `cases.jsonl`, and `.spec.ts`) covering read queries, analytics, reminders independence, write confirmation, compound queries, and privacy/injection filtering.

@@ -278,7 +278,7 @@ export class ProductSearchService {
         warnings,
       };
 
-      this.observability?.SetLLMToolCall('product-search', {
+      this.observability?.setLLMToolCall('product-search', {
         args: { query, count, region },
         result: {
           items: items.map((item) => ({

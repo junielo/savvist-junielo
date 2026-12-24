@@ -32,7 +32,7 @@ export function loadContextNode(deps: LoadContextDeps = {}) {
     _state: AgentStateType,
     config?: RunnableConfig,
   ): Promise<Partial<AgentStateType>> => {
-    deps.observability?.SetExecutedNode('load-context');
+    deps.observability?.setExecutedNode('load-context');
     // userId is passed by the service: graph.invoke(input, { configurable: { thread_id, userId } })
     const userId = userIdFrom(config);
 

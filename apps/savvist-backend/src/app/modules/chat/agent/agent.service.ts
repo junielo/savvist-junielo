@@ -29,6 +29,7 @@ import { AccountEntriesService } from '../../account-entries/account-entries.ser
 import { EntryRecordsService } from '../../entry-records/entry-records.service';
 import { DailyMetricsService } from '../../daily-metrics/daily-metrics.service';
 import { RemindersService } from '../../reminders/reminders.service';
+import { AgentMemoriesService } from '../../agent-memories/agent-memories.service';
 
 export interface AgentReply {
   reply: string;
@@ -60,6 +61,7 @@ export class AgentService {
     private readonly entryRecordsService: EntryRecordsService,
     private readonly dailyMetricsService: DailyMetricsService,
     private readonly remindersService: RemindersService,
+    private readonly agentMemoriesService: AgentMemoriesService,
     private readonly jevClient?: JevClient,
     @Optional() productSearchService?: ProductSearchService,
     @Optional() private readonly userContextProvider?: MongooseUserContextProvider,
@@ -76,6 +78,7 @@ export class AgentService {
       entryRecordsService: this.entryRecordsService,
       dailyMetricsService: this.dailyMetricsService,
       remindersService: this.remindersService,
+      agentMemoriesService: this.agentMemoriesService,
       jevClient: this.jevClient,
       observability: this.observeService,
       productSearchService,
@@ -93,6 +96,7 @@ export class AgentService {
         productSearchService,
         replyWriter,
         capabilityService: capabilityCheck,
+        config,
         observability: this.observeService,
         jevClient: this.jevClient,
         agentModelService: this.agentModelService,
@@ -121,7 +125,11 @@ export class AgentService {
     conversationId: string;
     text: string;
     onEvent?: (event: ReasoningEvent) => void;
+    isAborted?: () => boolean;
   }): Promise<AgentReply> {
+    if (p.isAborted && p.isAborted()) {
+      throw new Error('Request cancelled');
+    }
     const context = {
       userMessage: p.text,
       nodes: {},
@@ -133,6 +141,9 @@ export class AgentService {
       this.observeService.reset();
       this.observeService.setUserMessage(p.text);
       return this.serialize(p.conversationId, async () => {
+        if (p.isAborted && p.isAborted()) {
+          throw new Error('Request cancelled');
+        }
         const config = { configurable: { thread_id: p.conversationId, userId: p.userId } };
         let input: unknown = { messages: [new HumanMessage(p.text)] };
 
@@ -154,6 +165,10 @@ export class AgentService {
           } else {
             // Thread is not paused: check for compound multi-intent prompt
             const splitQueries = await this.queryRewriter.splitCompoundQueries(p.text);
+
+            if (p.isAborted && p.isAborted()) {
+              throw new Error('Request cancelled');
+            }
 
             if (splitQueries.length > 1) {
               const firstQuery = splitQueries[0];
@@ -183,27 +198,44 @@ export class AgentService {
                 };
               }
 
-              // If first query was read/non-write, execute remaining queries in parallel
-              const remainingReplies = await Promise.all(
-                remainingQueries.map((q) =>
-                  this.observeService.runWithContext(
-                    {
-                      userMessage: q,
-                      nodes: {},
-                      lastNodeKey: null,
-                      orderedThoughts: context.orderedThoughts,
-                      listener: p.onEvent,
-                    },
-                    async () => {
-                      const res = await this.graph.invoke(
-                        { messages: [new HumanMessage(q)], queued_queries: [] },
-                        config,
-                      );
-                      return this.replyFrom(res.messages);
-                    },
-                  ),
-                ),
-              );
+              // If first query was read/non-write, execute remaining queries sequentially on the shared thread
+              const remainingReplies: string[] = [];
+              for (const q of remainingQueries) {
+                if (p.isAborted && p.isAborted()) {
+                  throw new Error('Request cancelled');
+                }
+                const res = await this.observeService.runWithContext(
+                  {
+                    userMessage: q,
+                    nodes: {},
+                    lastNodeKey: null,
+                    orderedThoughts: context.orderedThoughts,
+                    listener: p.onEvent,
+                  },
+                  async () => {
+                    if (p.isAborted && p.isAborted()) {
+                      throw new Error('Request cancelled');
+                    }
+                    const result = await this.graph.invoke(
+                      { messages: [new HumanMessage(q)], queued_queries: [] },
+                      config,
+                    );
+                    return result;
+                  },
+                );
+
+                const tasksAfterSub =
+                  ((await this.graph.getState(config).catch(() => null)) as any)?.tasks ?? [];
+                const isPausedAfterSub =
+                  tasksAfterSub.some((t: any) => t.interrupts && t.interrupts.length > 0) ||
+                  Boolean(res.pending_action);
+
+                remainingReplies.push(this.replyFrom(res.messages));
+
+                if (isPausedAfterSub) {
+                  break;
+                }
+              }
 
               const allReplies = [this.replyFrom(firstResult.messages), ...remainingReplies];
               const cleanedReplies = allReplies.filter(Boolean).map((r) => cleanAgentResponse(r));
@@ -218,8 +250,16 @@ export class AgentService {
               };
             }
           }
-        } catch {
-          // If getState fails (e.g. no prior checkpoints or in-memory runner), proceed with fresh HumanMessage
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          // Only catch expected "no prior state / thread not found" errors
+          if (
+            msg.includes('Request cancelled') ||
+            (!msg.includes('not found') && !msg.includes('No checkpoint') && !msg.includes('missing'))
+          ) {
+            throw err;
+          }
+          // Otherwise ignore missing thread state / no prior checkpoints
         }
 
         const result = await this.graph.invoke(input as any, config);

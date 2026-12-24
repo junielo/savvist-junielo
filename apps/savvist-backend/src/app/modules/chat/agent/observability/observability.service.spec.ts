@@ -26,12 +26,12 @@ describe('ObservabilityService', () => {
     }
   });
 
-  it('should store nodes with nested llmCalls, toolCalls, and llmToolCalls and write to logs.json', () => {
-    service.SetUserMessage('Check expenses');
-    service.SetExecutedNode('read-data');
-    service.SetLLMToolCall('getCurrentDate', { args: {}, result: { today: '2026-11-09' } });
+  it('should store nodes with nested llmCalls, toolCalls, and llmToolCalls and write to logs.json asynchronously', async () => {
+    service.setUserMessage('Check expenses');
+    service.setExecutedNode('read-data');
+    service.setLLMToolCall('getCurrentDate', { args: {}, result: { today: '2026-11-09' } });
     service.setLLMToolCall('getUpcomingExpenses', { args: { limit: 5 }, result: { count: 1 } });
-    service.SetResponse('You have 1 upcoming expense.');
+    await service.setResponse('You have 1 upcoming expense.');
 
     expect(fs.existsSync(logFilePath)).toBe(true);
     const content = fs.readFileSync(logFilePath, 'utf-8');
@@ -56,16 +56,54 @@ describe('ObservabilityService', () => {
     expect(log.response).toBe('You have 1 upcoming expense.');
   });
 
-  it('should store agent thoughts under nodes when setThought is called', () => {
+  it('should store agent thoughts under nodes when setThought is called', async () => {
     service.setUserMessage('Plan vacation');
     service.setExecutedNode('planner');
     service.setThought('Analyzing vacation dates and budget requirements');
-    service.setResponse('Vacation plan looks good.');
+    await service.setResponse('Vacation plan looks good.');
 
     const logs = JSON.parse(fs.readFileSync(logFilePath, 'utf-8'));
     expect(logs[0].nodes['planner'].thoughts).toEqual([
       'Analyzing vacation dates and budget requirements'
     ]);
+  });
+
+  it('should sanitize sensitive keys (passwords, tokens, API keys) and truncate unbounded payloads for privacy', async () => {
+    service.setUserMessage('Login with secret');
+    service.setExecutedNode('auth-node');
+    service.setLLMToolCall('authenticate', {
+      args: { username: 'testuser', password: 'supersecretpassword123', token: 'secret-jwt-token' },
+      result: { apiKey: 'my-api-key', hugePayload: 'a'.repeat(6000) }
+    });
+    await service.setResponse('Authenticated successfully.');
+
+    const logs = JSON.parse(fs.readFileSync(logFilePath, 'utf-8'));
+    const toolCallVal = logs[0].nodes['auth-node'].llmToolCalls[0].value;
+
+    expect(toolCallVal.args.password).toBe('[REDACTED]');
+    expect(toolCallVal.args.token).toBe('[REDACTED]');
+    expect(toolCallVal.result.apiKey).toBe('[REDACTED]');
+    expect(toolCallVal.result.hugePayload.endsWith('... [TRUNCATED]')).toBe(true);
+    expect(toolCallVal.result.hugePayload.length).toBe(5015);
+  });
+
+  it('should enforce bounded retention (max 100 entries)', async () => {
+    // Pre-populate 105 log entries
+    const initialLogs = Array.from({ length: 105 }, (_, i) => ({
+      userMessage: `Message ${i}`,
+      nodes: {},
+      response: `Response ${i}`,
+      timestamp: new Date().toISOString(),
+    }));
+    fs.writeFileSync(logFilePath, JSON.stringify(initialLogs, null, 2), 'utf-8');
+
+    service.setUserMessage('New message');
+    await service.setResponse('New response');
+
+    const logs = JSON.parse(fs.readFileSync(logFilePath, 'utf-8'));
+    expect(logs.length).toBe(100);
+    expect(logs[99].userMessage).toBe('New message');
+    expect(logs[0].userMessage).toBe('Message 6'); // 105 - 100 + 1 shifted? Wait, 105 initial -> push 1 -> 106 items -> slice last 100 items (indices 6 to 105). So initialLogs[6] is Message 6.
   });
 
   it('should isolate concurrent runs using AsyncLocalStorage (runWithContext)', async () => {

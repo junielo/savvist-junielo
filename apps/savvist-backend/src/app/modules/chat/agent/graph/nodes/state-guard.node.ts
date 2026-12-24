@@ -10,7 +10,7 @@ export function stateGuardNode(opts: StateGuardOptions = {}) {
   const max = opts.maxClarificationTurns ?? 2;
 
   return async (state: AgentStateType): Promise<Partial<AgentStateType>> => {
-    opts.observability?.SetExecutedNode('stateGuardNode');
+    opts.observability?.setExecutedNode('stateGuardNode');
     if (state.awaiting_clarification) {
       // Bounded loop: if we've already asked too many times, drop the
       // half-finished request and treat this message as brand new.

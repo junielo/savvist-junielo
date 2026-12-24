@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { UsersService } from '../../../../users/users.service';
 import { ObservabilityService } from '../../observability/observability.service';
+import { todayIn } from '../../graph/turn-context';
 import { UpdateSalaryParams, WriteResult } from './types';
 
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -14,7 +15,7 @@ export async function getProfileHelper(
 ) {
   const user = await usersService.findById(userId);
   const tz = user?.timeZone ? user.timeZone : 'Asia/Manila';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIn(tz, new Date());
 
   const result = plain({
     displayName: user.displayName,
