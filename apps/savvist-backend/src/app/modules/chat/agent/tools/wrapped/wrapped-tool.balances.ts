@@ -5,21 +5,18 @@ import { Types } from 'mongoose';
 import { WrappedServiceToolsDeps } from './types';
 import {
   getBalancesHelper,
-  getDailyEntryStatusHelper,
   listAccountsHelper,
   getAccountBalanceHistoryHelper,
-  getDailyDeltasHelper,
   getFinancialHealthBreakdownHelper,
   updateBalanceHelper,
   createAccountEntryHelper,
-  createAccountEntryBatchHelper,
 } from '../helper';
 
 export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
   const { dashboardService, accountEntriesService, usersService, entryRecordsService, expensesService, observability } = deps;
 
   const getBalancesTool = tool(
-    async ({ accountName, date }, config) => {
+    async ({ accountName, date, includeDailyStatus }, config) => {
       const userIdStr = (config?.configurable as any)?.userId;
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
@@ -30,6 +27,7 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
           userId,
           accountName ?? undefined,
           date ?? undefined,
+          includeDailyStatus,
           dashboardService,
           accountEntriesService,
           usersService,
@@ -44,6 +42,7 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
           latestAccountBalances: res.latestAccountBalances ?? [],
           unrecordedAccounts: res.unrecordedAccounts ?? [],
           accountCount: res.accountCount ?? 0,
+          ...(res.dailyStatus ? { dailyStatus: res.dailyStatus } : {}),
         };
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
@@ -52,7 +51,7 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
     {
       name: 'get_balances',
       description:
-        'Retrieve comprehensive financial account balances, portfolio summary statistics (total funds, actual cash), latest account balances, and unrecorded accounts. (Use get_daily_entry_status to check whether daily balance entries have been recorded for today or a specific date).',
+        'Retrieve comprehensive financial account balances, portfolio summary statistics (total funds, actual cash), latest account balances, unrecorded accounts, and optional daily entry status (entered vs missing daily balance accounts).',
       schema: z.object({
         accountName: z
           .string()
@@ -63,40 +62,10 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
           .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
           .optional()
           .describe('Optional target date in YYYY-MM-DD format'),
-      }),
-    }
-  );
-
-  const getDailyEntryStatusTool = tool(
-    async ({ date }, config) => {
-      const userIdStr = (config?.configurable as any)?.userId;
-      if (!userIdStr) {
-        return { error: 'User ID not found in execution context' };
-      }
-      try {
-        const userId = new Types.ObjectId(userIdStr);
-        return await getDailyEntryStatusHelper(
-          userId,
-          date ?? undefined,
-          accountEntriesService,
-          usersService,
-          entryRecordsService,
-          observability,
-        );
-      } catch (err: any) {
-        return { error: err?.message ?? String(err) };
-      }
-    },
-    {
-      name: 'get_daily_entry_status',
-      description:
-        'Check daily balance entry status for accounts on a target date (e.g., today or YYYY-MM-DD). Returns entered accounts with balances and missing accounts that still need daily balance entries.',
-      schema: z.object({
-        date: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
+        includeDailyStatus: z
+          .boolean()
           .optional()
-          .describe('Optional target date in YYYY-MM-DD format to check daily entry completion (defaults to today)'),
+          .describe('Optional flag to include daily entry completion status for accounts (defaults to true)'),
       }),
     }
   );
@@ -124,8 +93,8 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
-  const getAccountBalanceHistoryTool = tool(
-    async ({ from, to, accountName, includeArchived }, config) => {
+  const getBalanceHistoryTool = tool(
+    async ({ from, to, accountName, includeArchived, includeDeltas }, config) => {
       const userIdStr = (config?.configurable as any)?.userId;
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
@@ -134,7 +103,7 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
         const userId = new Types.ObjectId(userIdStr);
         return await getAccountBalanceHistoryHelper(
           userId,
-          { from, to, accountName: accountName ?? undefined, includeArchived: includeArchived ?? false },
+          { from, to, accountName: accountName ?? undefined, includeArchived: includeArchived ?? false, includeDeltas: Boolean(includeDeltas) },
           accountEntriesService,
           entryRecordsService,
           observability,
@@ -144,38 +113,15 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
       }
     },
     {
-      name: 'get_account_balance_history',
+      name: 'get_balance_history',
       description:
-        'Retrieve historical balance records for accounts over a date range (from and to in YYYY-MM-DD), with optional account name filter.',
+        'Retrieve historical balance records for accounts over a date range (from and to in YYYY-MM-DD), with optional account name filter and optional includeDeltas flag to compute day-over-day net changes, spent, and received amounts.',
       schema: z.object({
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').describe('Start date in YYYY-MM-DD format'),
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').describe('End date in YYYY-MM-DD format'),
         accountName: z.string().optional().describe('Optional account name substring filter'),
         includeArchived: z.boolean().optional().describe('Include archived accounts (default false)'),
-      }),
-    }
-  );
-
-  const getDailyDeltasTool = tool(
-    async ({ from, to }, config) => {
-      const userIdStr = (config?.configurable as any)?.userId;
-      if (!userIdStr) {
-        return { error: 'User ID not found in execution context' };
-      }
-      try {
-        const userId = new Types.ObjectId(userIdStr);
-        return await getDailyDeltasHelper(userId, from, to, accountEntriesService, entryRecordsService, observability);
-      } catch (err: any) {
-        return { error: err?.message ?? String(err) };
-      }
-    },
-    {
-      name: 'get_daily_deltas',
-      description:
-        'Calculate day-over-day financial net position changes, spending amounts, and received amounts between two dates (from and to in YYYY-MM-DD).',
-      schema: z.object({
-        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').describe('Start date in YYYY-MM-DD format'),
-        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').describe('End date in YYYY-MM-DD format'),
+        includeDeltas: z.boolean().optional().describe('Optional flag to calculate day-over-day financial net position changes, spending, and received amounts'),
       }),
     }
   );
@@ -261,14 +207,14 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
   );
 
   const createAccountEntryTool = tool(
-    async ({ name, type, sortOrder }, config) => {
+    async ({ name, type, sortOrder, entries }, config) => {
       const userIdStr = (config?.configurable as any)?.userId;
       if (!userIdStr) {
         return { error: 'User ID not found in execution context' };
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        return await createAccountEntryHelper(userId, { name, type, sortOrder }, accountEntriesService, observability);
+        return await createAccountEntryHelper(userId, { name, type, sortOrder, entries }, accountEntriesService, observability);
       } catch (err: any) {
         return { error: err?.message ?? String(err) };
       }
@@ -276,46 +222,21 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
     {
       name: 'create_account_entry',
       description:
-        'Create a new financial account definition (saved once, e.g. "BDO Savings", "GCash", "Credit Card"). Note that accounts hold no balance initially; daily balances are recorded separately using update_account_balance.',
+        'Create one or multiple financial account definitions (saved once, e.g. "BDO Savings", "GCash", "Credit Card"). Supports single account fields (name, type, sortOrder) or an entries array for batch creation. Note that accounts hold no balance initially.',
       schema: z.object({
-        name: z.string().trim().min(1).max(60).describe('Name of the account entry (1 to 60 chars, unique per user, e.g. "BDO Savings", "GCash")'),
-        type: z.enum(['cash', 'credit', 'savings']).describe('Account type: strictly "cash", "credit", or "savings"'),
-        sortOrder: z.number().optional().describe('Optional manual sort order for display prioritization in the Add Amounts dialog'),
-      }),
-    }
-  );
-
-  const createAccountEntryBatchTool = tool(
-    async ({ entries, name, type, sortOrder }, config) => {
-      const userIdStr = (config?.configurable as any)?.userId;
-      if (!userIdStr) {
-        return { error: 'User ID not found in execution context' };
-      }
-      try {
-        const userId = new Types.ObjectId(userIdStr);
-        return await createAccountEntryBatchHelper(userId, { entries, name, type, sortOrder }, accountEntriesService, observability);
-      } catch (err: any) {
-        return { error: err?.message ?? String(err) };
-      }
-    },
-    {
-      name: 'create_account_entry_batch',
-      description:
-        'Create one or multiple financial account definitions in batch (saved once). Supports an "entries" array for multiple accounts or single account parameters (name, type, sortOrder). Note that accounts hold no balance initially.',
-      schema: z.object({
+        name: z.string().trim().min(1).max(60).optional().describe('Name of a single account entry to create'),
+        type: z.enum(['cash', 'credit', 'savings']).optional().describe('Account type: strictly "cash", "credit", or "savings"'),
+        sortOrder: z.number().optional().describe('Optional manual sort order'),
         entries: z
           .array(
             z.object({
               name: z.string().trim().min(1).max(60).describe('Account name (1 to 60 chars)'),
-              type: z.enum(['cash', 'credit', 'savings']).describe('Account type: strictly "cash", "credit", or "savings"'),
+              type: z.enum(['cash', 'credit', 'savings']).describe('Account type'),
               sortOrder: z.number().optional().describe('Optional manual sort order'),
             })
           )
           .optional()
           .describe('Optional array of multiple account entries to create in batch'),
-        name: z.string().trim().min(1).max(60).optional().describe('Name of a single account entry to create'),
-        type: z.enum(['cash', 'credit', 'savings']).optional().describe('Type of a single account entry ("cash", "credit", or "savings")'),
-        sortOrder: z.number().optional().describe('Optional manual sort order for display prioritization'),
       }).refine((v) => (v.entries && v.entries.length > 0) || (v.name && v.type), {
         message: 'Provide either "entries" array or both "name" and "type"',
       }),
@@ -324,13 +245,10 @@ export function getWrappedBalancesTools(deps: WrappedServiceToolsDeps) {
 
   return [
     getBalancesTool,
-    getDailyEntryStatusTool,
     listAccountsTool,
-    getAccountBalanceHistoryTool,
-    getDailyDeltasTool,
+    getBalanceHistoryTool,
     getFinancialHealthBreakdownTool,
     updateAccountBalanceTool,
     createAccountEntryTool,
-    createAccountEntryBatchTool,
   ];
 }

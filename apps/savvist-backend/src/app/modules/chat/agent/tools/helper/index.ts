@@ -10,4 +10,3 @@ export * from './helper-tool.logs';
 export * from './helper-tool.accounts';
 export * from './helper-tool.analytics';
 export * from './helper-tool.research';
-export * from './helper-tool.proposal';

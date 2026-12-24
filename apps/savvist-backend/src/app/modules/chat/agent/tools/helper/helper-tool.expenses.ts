@@ -102,6 +102,19 @@ export async function getExpensesHelper(
   const limit = options?.limit ?? MAX_ITEMS;
   const finalMatched = mapped.slice(0, limit);
 
+  let monthlyEquivalentTotal = 0;
+  for (const exp of all) {
+    const amount = exp.amount ?? 0;
+    const months = exp.months;
+    if (!months || !Array.isArray(months) || months.length === 0 || months.length === 12) {
+      monthlyEquivalentTotal += amount;
+    } else {
+      monthlyEquivalentTotal += (amount * months.length) / 12;
+    }
+  }
+  monthlyEquivalentTotal = Math.round(monthlyEquivalentTotal * 100) / 100;
+  const monthTotal = sum(forMonth);
+
   const result = plain({
     found: query ? finalMatched.length > 0 : true,
     searchName: searchName ?? null,
@@ -109,7 +122,9 @@ export async function getExpensesHelper(
     matchedCount: finalMatched.length,
     totalMatchedCount: mapped.length,
     matched: finalMatched,
-    monthlyTotal: sum(forMonth),
+    monthlyTotal: monthTotal,
+    monthTotal,
+    monthlyEquivalentTotal,
   });
   observability?.setToolCall('read-tool', { method: 'getExpenses', userId: String(userId), searchName, month, options, result });
   return result;
@@ -592,6 +607,43 @@ export async function getExpensesTotalHelper(
   });
   observability?.setToolCall('read-tool', { method: 'getExpensesTotal', userId: String(userId), month, result });
   return result;
+}
+
+export async function manageExpenseHelper(
+  userId: Types.ObjectId,
+  params: {
+    action: 'update' | 'delete' | 'mark_paid';
+    id?: string;
+    targetName?: string;
+    previousName?: string;
+    previousAmount?: number;
+    previousDayOfMonth?: number;
+    newName?: string;
+    amount?: number;
+    dayOfMonth?: number;
+    months?: number[];
+    items?: Array<{ targetName: string; date?: string }>;
+    date?: string;
+  },
+  expensesService: ExpensesService,
+  jevClient?: JevClient,
+  observability?: ObservabilityService,
+  logger?: Logger,
+): Promise<WriteResult> {
+  if (params.action === 'update') {
+    return updateExpenseHelper(userId, params as any, expensesService, jevClient, observability, logger);
+  } else if (params.action === 'delete') {
+    return deleteExpenseHelper(userId, { id: params.id, targetName: params.targetName }, expensesService, jevClient, observability, logger);
+  } else if (params.action === 'mark_paid') {
+    const items = params.items && params.items.length > 0
+      ? params.items
+      : params.targetName
+        ? [{ targetName: params.targetName, date: params.date }]
+        : [];
+    return markExpensesPaidHelper(userId, { items } as any, expensesService, jevClient, observability, logger);
+  } else {
+    return { error: `Invalid action "${params.action}". Use "update", "delete", or "mark_paid".` };
+  }
 }
 
 export async function getPendingPayablesHelper(

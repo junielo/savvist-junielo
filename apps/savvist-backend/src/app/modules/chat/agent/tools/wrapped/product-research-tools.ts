@@ -5,79 +5,77 @@ import { Types } from 'mongoose';
 import { PriceLookupService } from '../price-lookup.service';
 import { normalizeDate, getPaydays } from '../date-utils';
 import { WrappedServiceToolsDeps } from './types';
-import { getProfileHelper, webSearchHelper, webFetchHelper, fxRateHelper, checkBuildCompletenessHelper } from '../helper';
+import { getProfileHelper, fxRateHelper } from '../helper';
 
 export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
   const { productSearchService, usersService, observability } = deps;
   const priceLookupService = deps.priceLookupService ?? (productSearchService ? new PriceLookupService(productSearchService) : ({} as any));
 
-  const findProductsTool = tool(
-    async ({ query, maxPrice, count, region }) => {
-      if (!productSearchService) {
-        return { error: 'Product search service not available' };
+  const researchProductTool = tool(
+    async ({ mode, query, item, maxPrice, count, condition, region }) => {
+      const target = query ?? item;
+      const effectiveMode = mode ?? (condition ? 'price_stats' : (maxPrice !== undefined || count !== undefined ? 'search' : 'search'));
+      const effectiveRegion = region ?? 'PH';
+
+      if (!target) {
+        return { ok: false, error: { code: 'invalid_args', message: 'Product query or item name is required' } };
       }
+
       try {
-        const results = await productSearchService.findProducts(query, { maxPrice, count, region });
-        return { results };
+        if (effectiveMode === 'search') {
+          if (!productSearchService || typeof productSearchService.findProducts !== 'function') {
+            return { ok: false, error: { code: 'service_unavailable', message: 'Product search service not available' } };
+          }
+          const results = await productSearchService.findProducts(target, { maxPrice, count, region: effectiveRegion });
+          return { ok: true, data: { results } };
+        } else {
+          if (!priceLookupService || typeof priceLookupService.priceLookup !== 'function') {
+            return { ok: false, error: { code: 'service_unavailable', message: 'Price lookup service not available' } };
+          }
+          const stats = await priceLookupService.priceLookup(target, { condition, region: effectiveRegion });
+          return { ok: true, data: stats };
+        }
       } catch (err: any) {
-        return { error: err?.message ?? String(err) };
+        return { ok: false, error: { code: 'invalid_args', message: err?.message ?? String(err) } };
       }
     },
     {
-      name: 'find_products',
+      name: 'research_product',
       description:
-        'Search for products, current market prices, specifications, and online availability via grounded web search and product extraction. Supports optional maximum price filter (maxPrice), result count limiting (count), and regional filtering (region).',
+        'Research products for shopping and wishlist affordability checks. Supports mode: "search" (find products, current market prices, specs via search) or "price_stats" (statistical price metrics like min, max, median, offer count). Supports optional query/item, maxPrice, count, condition ("new", "used", "refurbished"), and region (default "PH").',
       schema: z.object({
+        mode: z
+          .enum(['search', 'price_stats'])
+          .optional()
+          .describe('Research mode: "search" for product search or "price_stats" for price metrics lookup (default: "search")'),
         query: z
           .string()
-          .describe('Search query describing the product, model, or category to find (e.g., "mechanical keyboard", "Sony WH-1000XM5")'),
+          .optional()
+          .describe('Product search query or item name/model to research (e.g., "Sony WH-1000XM5", "RTX 4060")'),
+        item: z
+          .string()
+          .optional()
+          .describe('Alternative alias for product name or model'),
         maxPrice: z
           .number()
           .optional()
-          .describe('Optional maximum budget / price filter to exclude products exceeding this value'),
+          .describe('Optional maximum budget / price filter'),
         count: z
           .number()
           .int()
           .min(1)
           .max(20)
           .optional()
-          .describe('Optional maximum number of product search results to return (defaults to 5, maximum 20)'),
-        region: z
-          .string()
-          .optional()
-          .describe('Optional region code for localized search and pricing context (e.g., "PH" for Philippines, defaults to "PH")'),
-      }),
-    }
-  );
-
-  const priceLookupTool = tool(
-    async ({ item, condition, region }) => {
-      if (!priceLookupService || typeof priceLookupService.priceLookup !== 'function') {
-        return { error: 'Price lookup service not available' };
-      }
-      try {
-        return await priceLookupService.priceLookup(item, { condition, region });
-      } catch (err: any) {
-        return { error: err?.message ?? String(err) };
-      }
-    },
-    {
-      name: 'price_lookup',
-      description:
-        'Compute statistical price metrics (min, max, median, offerCount, and priceBasis) for a given product or item across multiple grounded web sources and structured product offers. Supports optional product condition filtering ("new", "used", "refurbished") and regional pricing context.',
-      schema: z.object({
-        item: z
-          .string()
-          .describe('Name, model, or description of the product or component to lookup prices for (e.g., "RTX 4060 8GB", "Sony WH-1000XM5")'),
+          .describe('Optional maximum number of search results (default 5, max 20)'),
         condition: z
           .enum(['new', 'used', 'refurbished'])
           .optional()
-          .describe('Optional product condition filter to refine pricing (e.g., "new", "used", "refurbished")'),
+          .describe('Optional product condition filter ("new", "used", "refurbished")'),
         region: z
           .string()
           .optional()
-          .describe('Optional region code for localized search and pricing context (e.g., "PH" for Philippines, defaults to "PH")'),
-      }),
+          .describe('Optional region code (default "PH")'),
+      }).passthrough(),
     }
   );
 
@@ -146,38 +144,6 @@ export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
-  const webSearchTool = tool(
-    async ({ query }) => await webSearchHelper(query),
-    {
-      name: 'web_search',
-      description:
-        'Perform a grounded web search for external research and facts that go stale quickly (such as hardware specifications, software compatibility, VRAM requirements, tech trends, or general knowledge). Returns search results with titles, URLs, and short snippets for citation. Note: Queries containing private financial data (salary, balance, account numbers, specific savings/funds) are automatically blocked by the privacy filter.',
-      schema: z.object({
-        query: z
-          .string()
-          .describe(
-            'Search query for external research or fast-changing facts (e.g., "RTX 4060 VRAM requirements", "local LLM workspace hardware compatibility"). Avoid private financial terms like salary, balance, or account data.'
-          ),
-      }),
-    }
-  );
-
-  const webFetchTool = tool(
-    async ({ url }) => await webFetchHelper(url),
-    {
-      name: 'web_fetch',
-      description:
-        'Fetch the text content of a specific web page or URL (such as detailed hardware specifications, product reviews, software documentation, or reference articles) that appeared in earlier web search results. Returns page content treated as untrusted data. Note: Requests to private IP ranges, localhost, or internal networks are automatically blocked for security.',
-      schema: z.object({
-        url: z
-          .string()
-          .describe(
-            'Fully qualified HTTP or HTTPS URL of the page to fetch (e.g., "https://example.com/specs/rtx-4060"). Must be a real URL obtained from prior search results or user references. Private IP addresses and localhost are rejected.'
-          ),
-      }),
-    }
-  );
-
   const fxRateTool = tool(
     async ({ from, to }) => await fxRateHelper(from, to),
     {
@@ -199,41 +165,10 @@ export function getProductResearchTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
-  const checkBuildCompletenessTool = tool(
-    async ({ items, goal }) => await checkBuildCompletenessHelper(items ?? [], goal),
-    {
-      name: 'check_build_completeness',
-      description:
-        'Check whether a component build, hardware setup, or workstation (such as a PC build) has missing core categories (CPU, GPU, RAM, Motherboard, PSU, Storage, Case). Evaluates the provided goal and component list against required build categories and returns whether the build is complete along with a list of missing categories. Useful when validating shopping lists or component proposals before finalizing a wishlist batch.',
-      schema: z.object({
-        goal: z
-          .string()
-          .optional()
-          .describe('Optional description of the build goal, project, or workstation type (e.g., "Local AI workspace PC", "Gaming Rig")'),
-        items: z
-          .array(
-            z.union([
-              z.string().describe('Item name or component description string'),
-              z.object({
-                name: z.string().describe('Name or description of the component (e.g., "RTX 4060", "Ryzen 5 5600")'),
-                category: z.string().optional().describe('Optional category of the component (e.g., "GPU", "CPU", "RAM")'),
-              }).passthrough(),
-            ])
-          )
-          .optional()
-          .describe('Array of components or items in the build (can be strings or objects with name and category properties)'),
-      }).passthrough(),
-    }
-  );
-
   return [
-    findProductsTool,
-    priceLookupTool,
+    researchProductTool,
     resolveDatePhraseTool,
     getPaydaysTool,
-    webSearchTool,
-    webFetchTool,
     fxRateTool,
-    checkBuildCompletenessTool,
   ];
 }

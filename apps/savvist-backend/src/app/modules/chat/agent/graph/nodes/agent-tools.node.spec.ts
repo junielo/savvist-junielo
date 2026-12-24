@@ -56,17 +56,17 @@ describe('agentToolsNode', () => {
     const mockCapabilityService = {
       check: jest.fn().mockResolvedValue({ blocked: true, reason: 'Deleting records via chat is disabled by configuration policy.' }),
     };
-    const deleteTool = {
-      name: 'delete_expense',
+    const manageExpenseTool = {
+      name: 'manage_expense',
       invoke: async () => ({ ok: true }),
     };
 
-    const node = agentToolsNodeFactory([deleteTool], undefined, mockCapabilityService as any);
+    const node = agentToolsNodeFactory([manageExpenseTool], undefined, mockCapabilityService as any);
     const state = {
       messages: [
         new AIMessage({
           content: 'delete my rent expense',
-          tool_calls: [{ name: 'delete_expense', args: { targetName: 'Rent' }, id: 'call_d1' }],
+          tool_calls: [{ name: 'manage_expense', args: { action: 'delete', targetName: 'Rent' }, id: 'call_d1' }],
         }),
       ],
       context: { today: '2026-12-23', timeZone: 'Asia/Manila', user: { netIncome: 50000 } },

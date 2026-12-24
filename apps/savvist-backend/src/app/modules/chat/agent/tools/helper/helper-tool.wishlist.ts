@@ -159,7 +159,15 @@ export async function resolveWishlistItemHelper(
 
 export async function createWishlistHelper(
   userId: Types.ObjectId,
-  params: CreateWishlistParams,
+  params: {
+    contextName?: string;
+    contextDescription?: string;
+    items?: CreateWishlistItem[];
+    name?: string;
+    amount?: number;
+    priority?: string;
+    description?: string;
+  },
   wishlistService?: WishlistService,
   observability?: ObservabilityService,
   logger?: Logger,
@@ -168,6 +176,55 @@ export async function createWishlistHelper(
     const error = 'Wishlist service is not available.';
     observability?.setToolCall('write-tool', { method: 'createWishlist', userId: String(userId), params, error });
     return { error };
+  }
+
+  if (params.contextName && params.contextName.trim().length > 0) {
+    const rawItems: CreateWishlistItem[] =
+      params.items && params.items.length > 0
+        ? params.items
+        : params.name && params.amount !== undefined
+          ? [{ name: params.name, amount: params.amount, priority: params.priority, description: params.description }]
+          : [];
+
+    if (rawItems.length === 0) {
+      const error = 'No items specified to create in wishlist context.';
+      observability?.setToolCall('write-tool', { method: 'createWishlist', userId: String(userId), params, error });
+      return { error };
+    }
+
+    try {
+      const res = await wishlistService.createBatch(userId, {
+        contextName: params.contextName,
+        contextDescription: params.contextDescription,
+        items: rawItems.map((item) => ({
+          name: item.name,
+          amount: item.amount,
+          priority: normalizeWishlistPriority(item.priority),
+          description: item.description,
+        })),
+      });
+
+      const lines = res.items.map((item) => {
+        const formattedAmount = `₱${item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return `- ${item.name}: ${formattedAmount} (${item.priority} priority)`;
+      });
+      const message = `Successfully created context "${res.context.name}" and added ${res.items.length} items to your wishlist:\n${lines.join('\n')}`;
+
+      const result: WriteResult = {
+        success: true,
+        message,
+        records: res.items,
+        action: 'created',
+      };
+      observability?.setToolCall('write-tool', { method: 'createWishlist', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      logger?.error('Failed to create wishlist batch', msg);
+      const errorResult: WriteResult = { error: msg };
+      observability?.setToolCall('write-tool', { method: 'createWishlist', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
   }
 
   const rawItems: CreateWishlistItem[] =
@@ -240,53 +297,6 @@ export async function createWishlistHelper(
   }
 }
 
-export async function createWishlistBatchHelper(
-  userId: Types.ObjectId,
-  params: { contextName: string; contextDescription?: string; items: CreateWishlistItem[] },
-  wishlistService?: WishlistService,
-  observability?: ObservabilityService,
-  logger?: Logger,
-): Promise<WriteResult> {
-  if (!wishlistService) {
-    const error = 'Wishlist service is not available.';
-    observability?.setToolCall('write-tool', { method: 'createWishlist', userId: String(userId), params, error });
-    return { error };
-  }
-  try {
-    const res = await wishlistService.createBatch(userId, {
-      contextName: params.contextName,
-      contextDescription: params.contextDescription,
-      items: params.items.map((item) => ({
-        name: item.name,
-        amount: item.amount,
-        priority: normalizeWishlistPriority(item.priority),
-        description: item.description,
-      })),
-    });
-
-    const lines = res.items.map((item) => {
-      const formattedAmount = `₱${item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      return `- ${item.name}: ${formattedAmount} (${item.priority} priority)`;
-    });
-    const message = `Successfully created context "${res.context.name}" and added ${res.items.length} items to your wishlist:\n${lines.join('\n')}`;
-
-    const result: WriteResult = {
-      success: true,
-      message,
-      records: res.items,
-      action: 'created',
-    };
-    observability?.setToolCall('write-tool', { method: 'createWishlistBatch', userId: String(userId), params, result });
-    return result;
-  } catch (err: any) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger?.error('Failed to create wishlist batch', msg);
-    const errorResult: WriteResult = { error: msg };
-    observability?.setToolCall('write-tool', { method: 'createWishlistBatch', userId: String(userId), params, error: msg });
-    return errorResult;
-  }
-}
-
 export async function updateWishlistHelper(
   userId: Types.ObjectId,
   params: UpdateWishlistParams,
@@ -329,25 +339,7 @@ export async function updateWishlistHelper(
   const itemId = (targetItem as any)._id as Types.ObjectId;
 
   if (params.action === 'delete') {
-    try {
-      await wishlistService.remove(userId, itemId);
-      const formattedAmount = `₱${targetItem.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      const message = `Successfully removed "${targetItem.name}" (${formattedAmount}) from your wishlist.`;
-      const result: WriteResult = {
-        success: true,
-        message,
-        records: [targetItem],
-        action: 'updated',
-      };
-      observability?.setToolCall('write-tool', { method: 'updateWishlist', userId: String(userId), params, result });
-      return result;
-    } catch (err: any) {
-      const msg = err instanceof Error ? err.message : String(err);
-      logger?.error('Failed to remove wishlist item', msg);
-      const errorResult: WriteResult = { error: msg };
-      observability?.setToolCall('write-tool', { method: 'updateWishlist', userId: String(userId), params, error: msg });
-      return errorResult;
-    }
+    return deleteWishlistHelper(userId, { id: itemId.toString() }, wishlistService, jevClient, observability, logger);
   }
 
   if (params.action === 'purchase' || params.status === 'purchased') {
@@ -432,6 +424,126 @@ export async function updateWishlistHelper(
     observability?.setToolCall('write-tool', { method: 'updateWishlist', userId: String(userId), params, error: msg });
     return errorResult;
   }
+}
+
+export async function manageWishlistHelper(
+  userId: Types.ObjectId,
+  params: {
+    action: 'update' | 'purchase' | 'undo_purchase' | 'swap' | 'delete';
+    id?: string;
+    targetName?: string;
+    newName?: string;
+    amount?: number;
+    priority?: string;
+    status?: 'pending' | 'purchased';
+    undo?: boolean;
+    item1Name?: string;
+    item2Name?: string;
+  },
+  wishlistService?: WishlistService,
+  jevClient?: JevClient,
+  observability?: ObservabilityService,
+  logger?: Logger,
+): Promise<WriteResult> {
+  if (!wishlistService) {
+    const error = 'Wishlist service is not available.';
+    observability?.setToolCall('write-tool', { method: 'manageWishlist', userId: String(userId), params, error });
+    return { error };
+  }
+
+  if (params.action === 'swap') {
+    if (!params.item1Name || !params.item2Name) {
+      const error = 'Provide both item1Name and item2Name for priority swap.';
+      observability?.setToolCall('write-tool', { method: 'manageWishlist', userId: String(userId), params, error });
+      return { error };
+    }
+    return swapWishlistPriorityHelper(
+      userId,
+      { item1Name: params.item1Name, item2Name: params.item2Name },
+      wishlistService,
+      jevClient,
+      observability,
+      logger,
+    );
+  }
+
+  if (!params.targetName && !params.id) {
+    const error = 'No target wishlist item specified.';
+    observability?.setToolCall('write-tool', { method: 'manageWishlist', userId: String(userId), params, error });
+    return { error };
+  }
+
+  let targetItem: WishlistItem | null = null;
+  if (params.id && Types.ObjectId.isValid(params.id)) {
+    try {
+      targetItem = await wishlistService.findOne(userId, new Types.ObjectId(params.id));
+    } catch {
+      // Fall back
+    }
+  }
+
+  if (!targetItem && params.targetName) {
+    targetItem = await resolveWishlistItemHelper(userId, params.targetName, wishlistService, jevClient, logger);
+  }
+
+  if (!targetItem) {
+    const error = `Wishlist item "${params.targetName || params.id}" not found. Please specify an existing wishlist item.`;
+    observability?.setToolCall('write-tool', { method: 'manageWishlist', userId: String(userId), params, error });
+    return { error };
+  }
+
+  const itemId = (targetItem as any)._id as Types.ObjectId;
+
+  if (params.action === 'delete') {
+    return deleteWishlistHelper(userId, { id: itemId.toString() }, wishlistService, jevClient, observability, logger);
+  }
+
+  if (params.action === 'purchase' || params.status === 'purchased') {
+    try {
+      const purchased = await wishlistService.purchase(userId, itemId);
+      const formattedAmount = `₱${purchased.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const message = `Successfully marked wishlist item "${purchased.name}" (${formattedAmount}) as purchased.`;
+      const result: WriteResult = { success: true, message, records: [purchased], action: 'updated' };
+      observability?.setToolCall('write-tool', { method: 'manageWishlist', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const errorResult: WriteResult = { error: msg };
+      observability?.setToolCall('write-tool', { method: 'manageWishlist', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
+  if (params.action === 'undo_purchase' || params.undo) {
+    try {
+      const unpurchased = await wishlistService.undoPurchase(userId, itemId);
+      const formattedAmount = `₱${unpurchased.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const message = `Successfully marked wishlist item "${unpurchased.name}" (${formattedAmount}) as pending (undo purchase).`;
+      const result: WriteResult = { success: true, message, records: [unpurchased], action: 'updated' };
+      observability?.setToolCall('write-tool', { method: 'manageWishlist', userId: String(userId), params, result });
+      return result;
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const errorResult: WriteResult = { error: msg };
+      observability?.setToolCall('write-tool', { method: 'manageWishlist', userId: String(userId), params, error: msg });
+      return errorResult;
+    }
+  }
+
+  return updateWishlistHelper(
+    userId,
+    {
+      id: itemId.toString(),
+      newName: params.newName,
+      amount: params.amount,
+      priority: params.priority,
+      status: params.status,
+    },
+    wishlistService,
+    jevClient,
+    observability,
+    logger,
+  );
 }
 
 export async function swapWishlistPriorityHelper(
@@ -577,30 +689,7 @@ export async function deleteWishlistHelper(
 
 export async function listWishlistContextsHelper(
   userId: Types.ObjectId,
-  args: { searchName?: string; limit?: number } | undefined,
-  wishlistService: WishlistService,
-  observability?: ObservabilityService,
-) {
-  let contexts = await wishlistService.findAllContexts(userId);
-  if (args?.searchName) {
-    const q = args.searchName.toLowerCase();
-    contexts = contexts.filter(
-      (c: any) =>
-        (c.name && c.name.toLowerCase().includes(q)) ||
-        (c.description && c.description.toLowerCase().includes(q)),
-    );
-  }
-  if (args?.limit && args.limit > 0) {
-    contexts = contexts.slice(0, args.limit);
-  }
-  const result = plain({ count: contexts.length, contexts });
-  observability?.setToolCall('read-tool', { method: 'listWishlistContexts', userId: String(userId), result });
-  return result;
-}
-
-export async function getWishlistContextSummaryHelper(
-  userId: Types.ObjectId,
-  opts: { contextName?: string } | undefined,
+  args: { searchName?: string; contextName?: string; includeSummary?: boolean; limit?: number } | undefined,
   wishlistService: WishlistService,
   observability?: ObservabilityService,
 ) {
@@ -610,53 +699,67 @@ export async function getWishlistContextSummaryHelper(
   ]);
 
   let targetContexts = contexts;
-  if (opts?.contextName) {
-    const q = opts.contextName.toLowerCase();
-    targetContexts = contexts.filter((c: any) => c.name && c.name.toLowerCase().includes(q));
+  if (args?.searchName) {
+    const q = args.searchName.toLowerCase();
+    targetContexts = targetContexts.filter(
+      (c: any) =>
+        (c.name && c.name.toLowerCase().includes(q)) ||
+        (c.description && c.description.toLowerCase().includes(q)),
+    );
+  }
+  if (args?.contextName) {
+    const q = args.contextName.toLowerCase();
+    targetContexts = targetContexts.filter((c: any) => c.name && c.name.toLowerCase().includes(q));
+  }
+  if (args?.limit && args.limit > 0) {
+    targetContexts = targetContexts.slice(0, args.limit);
   }
 
-  const summaries = targetContexts.map((ctx: any) => {
-    const ctxId = String(ctx._id);
-    const ctxItems = items.filter((item: any) => item.contextId && String(item.contextId) === ctxId);
-    let pendingCount = 0;
-    let purchasedCount = 0;
-    let pendingTotal = 0;
-    let purchasedTotal = 0;
-    let stalePriceCount = 0;
-    const now = new Date().getTime();
+  if (args?.includeSummary) {
+    const summaries = targetContexts.map((ctx: any) => {
+      const ctxId = String(ctx._id);
+      const ctxItems = items.filter((item: any) => item.contextId && String(item.contextId) === ctxId);
+      let pendingCount = 0;
+      let purchasedCount = 0;
+      let pendingTotal = 0;
+      let purchasedTotal = 0;
+      let stalePriceCount = 0;
+      const now = new Date().getTime();
 
-    for (const item of ctxItems) {
-      const amount = (item.amount ?? 0) * (item.quantity ?? 1);
-      const status = item.status ?? (item.purchasedAt ? 'purchased' : 'pending');
-      if (status === 'purchased' || item.purchasedAt) {
-        purchasedCount++;
-        purchasedTotal += amount;
-      } else {
-        pendingCount++;
-        pendingTotal += amount;
-        const priceCheckedAt = item.priceCheckedAt ? new Date(item.priceCheckedAt).getTime() : null;
-        if (!priceCheckedAt || now - priceCheckedAt > 7 * 24 * 60 * 60 * 1000) {
-          stalePriceCount++;
+      for (const item of ctxItems) {
+        const amount = (item.amount ?? 0) * (item.quantity ?? 1);
+        const status = item.status ?? (item.purchasedAt ? 'purchased' : 'pending');
+        if (status === 'purchased' || item.purchasedAt) {
+          purchasedCount++;
+          purchasedTotal += amount;
+        } else {
+          pendingCount++;
+          pendingTotal += amount;
+          const priceCheckedAt = item.priceCheckedAt ? new Date(item.priceCheckedAt).getTime() : null;
+          if (!priceCheckedAt || now - priceCheckedAt > 7 * 24 * 60 * 60 * 1000) {
+            stalePriceCount++;
+          }
         }
       }
-    }
 
-    return {
-      id: ctxId,
-      name: ctx.name,
-      description: ctx.description ?? null,
-      pendingCount,
-      purchasedCount,
-      pendingTotal: Math.round(pendingTotal * 100) / 100,
-      purchasedTotal: Math.round(purchasedTotal * 100) / 100,
-      stalePriceCount,
-    };
-  });
+      return {
+        id: ctxId,
+        name: ctx.name,
+        description: ctx.description ?? null,
+        pendingCount,
+        purchasedCount,
+        pendingTotal: Math.round(pendingTotal * 100) / 100,
+        purchasedTotal: Math.round(purchasedTotal * 100) / 100,
+        stalePriceCount,
+      };
+    });
 
-  const result = plain({
-    count: summaries.length,
-    contexts: summaries,
-  });
-  observability?.setToolCall('read-tool', { method: 'getWishlistContextSummary', userId: String(userId), opts, result });
+    const result = plain({ count: summaries.length, contexts: summaries });
+    observability?.setToolCall('read-tool', { method: 'listWishlistContexts', userId: String(userId), args, result });
+    return result;
+  }
+
+  const result = plain({ count: targetContexts.length, contexts: targetContexts });
+  observability?.setToolCall('read-tool', { method: 'listWishlistContexts', userId: String(userId), args, result });
   return result;
 }

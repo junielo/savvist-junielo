@@ -15,15 +15,13 @@ const MAX_WEB_CALLS = 6;
 const WRITE_TOOLS = new Set([
   'update_account_balance',
   'create_account_entry',
-  'create_account_entry_batch',
   'create_expense',
-  'update_expense',
-  'delete_expense',
-  'mark_expenses_paid',
+  'manage_expense',
   'create_wishlist',
-  'create_wishlist_batch',
-  'update_wishlist',
-  'delete_wishlist',
+  'manage_wishlist',
+  'create_reminder',
+  'manage_reminder',
+  'manage_memory',
   'update_base_salary',
 ]);
 
@@ -52,21 +50,25 @@ export function agentToolsNodeFactory(
       observability?.setThought(translateToolName(c.name));
     }
 
-    // Intercept propose_* or direct write tool calls
+    // Intercept direct write tool calls
     const writeCall = toolCalls.find(
-      (c: any) => c.name.startsWith('propose_') || WRITE_TOOLS.has(c.name),
+      (c: any) => WRITE_TOOLS.has(c.name),
     );
     if (writeCall) {
-      logger.log(`Write/Proposal tool call intercepted: ${writeCall.name}`);
-      const intentName = writeCall.name.startsWith('propose_')
-        ? writeCall.name.replace('propose_', '')
-        : writeCall.name === 'update_base_salary'
+      logger.log(`Write tool call intercepted: ${writeCall.name}`);
+      const intentName = writeCall.name === 'update_base_salary'
         ? 'update_base_salary'
         : writeCall.name.includes('expense')
         ? 'manage_expense'
         : writeCall.name.includes('wishlist')
         ? 'manage_wishlist'
-        : 'manage_entry_record';
+        : writeCall.name.includes('reminder')
+        ? 'manage_reminder'
+        : writeCall.name.includes('memory')
+        ? 'manage_memory'
+        : writeCall.name.includes('account') || writeCall.name.includes('balance') || writeCall.name.includes('entry')
+        ? 'manage_entry_record'
+        : writeCall.name;
 
       if (capabilityService) {
         const checkResult = await capabilityService.check({

@@ -21,7 +21,7 @@ export async function getFinancialHealthBreakdownHelper(
   observability?: ObservabilityService,
 ) {
   const [balances, expenseTotals, user] = await Promise.all([
-    getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService),
+    getBalancesHelper(userId, undefined, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability),
     getExpensesTotalHelper(userId, undefined, expensesService),
     usersService.findById(userId).catch(() => null),
   ]);

@@ -1,9 +1,7 @@
 import {
   getBalancesHelper,
-  getDailyEntryStatusHelper,
   updateBalanceHelper,
   getAccountBalanceHistoryHelper,
-  getDailyDeltasHelper,
 } from './helper-tool.balances';
 import {
   getExpensesHelper,
@@ -14,34 +12,30 @@ import {
   updateExpenseHelper,
   markExpensesPaidHelper,
   deleteExpenseHelper,
-  getExpensesTotalHelper,
+  manageExpenseHelper,
   getPendingPayablesHelper,
 } from './helper-tool.expenses';
 import {
   queryWishlistHelper,
   resolveWishlistItemHelper,
   createWishlistHelper,
-  createWishlistBatchHelper,
   updateWishlistHelper,
   swapWishlistPriorityHelper,
   deleteWishlistHelper,
   listWishlistContextsHelper,
-  getWishlistContextSummaryHelper,
 } from './helper-tool.wishlist';
 import { getProfileHelper, updateSalaryHelper } from './helper-tool.profile';
 import { listRemindersHelper } from './helper-tool.reminders';
 import { listMemoriesHelper } from './helper-tool.memories';
 import { getDailyMetricsHelper, getBalanceSeriesHelper, getAllowanceHelper } from './helper-tool.metrics';
 import { getRecordLogsHelper } from './helper-tool.logs';
-import { listAccountsHelper, createAccountEntryHelper, createAccountEntryBatchHelper } from './helper-tool.accounts';
+import { listAccountsHelper, createAccountEntryHelper } from './helper-tool.accounts';
 import { getFinancialHealthBreakdownHelper } from './helper-tool.analytics';
 
 export {
   getBalancesHelper,
-  getDailyEntryStatusHelper,
   updateBalanceHelper,
   getAccountBalanceHistoryHelper,
-  getDailyDeltasHelper,
   getExpensesHelper,
   listExpensesByDueDateHelper,
   getExpenseByIdHelper,
@@ -50,17 +44,15 @@ export {
   updateExpenseHelper,
   markExpensesPaidHelper,
   deleteExpenseHelper,
-  getExpensesTotalHelper,
+  manageExpenseHelper,
   getPendingPayablesHelper,
   queryWishlistHelper,
   resolveWishlistItemHelper,
   createWishlistHelper,
-  createWishlistBatchHelper,
   updateWishlistHelper,
   swapWishlistPriorityHelper,
   deleteWishlistHelper,
   listWishlistContextsHelper,
-  getWishlistContextSummaryHelper,
   getProfileHelper,
   updateSalaryHelper,
   listRemindersHelper,
@@ -71,6 +63,5 @@ export {
   getRecordLogsHelper,
   listAccountsHelper,
   createAccountEntryHelper,
-  createAccountEntryBatchHelper,
   getFinancialHealthBreakdownHelper,
 };

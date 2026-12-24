@@ -123,9 +123,9 @@ describe('ReplyWriter', () => {
 });
 
 describe('Agent Prompt', () => {
-  it('includes confirmation and deletion guardrails for write/delete operations', () => {
+  it('includes write actions and confirmation rule', () => {
     const prompt = buildAgentSystemPrompt();
-    expect(prompt).toContain('modification, update, create, or delete operation');
-    expect(prompt).toContain('Do you want me to proceed?');
+    expect(prompt).toContain('Write Actions & Confirmation');
+    expect(prompt).toContain('automatically intercepted and staged for user confirmation');
   });
 });

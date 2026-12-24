@@ -11,7 +11,6 @@ import { getWrappedMetricsTools } from './wrapped-tool.metrics';
 import { getWrappedLogsTools } from './wrapped-tool.logs';
 import { getProductResearchTools } from './product-research-tools';
 import { getAnalyticsTools } from './analytics-tools';
-import { getProposalTools } from './proposal-tools';
 
 export type { WrappedServiceToolsDeps };
 export {
@@ -71,6 +70,5 @@ export function getWrappedServiceTools(deps: WrappedServiceToolsDeps) {
     ...getWrappedTools(normalizedDeps),
     ...getProductResearchTools(normalizedDeps),
     ...getAnalyticsTools(normalizedDeps),
-    ...getProposalTools(normalizedDeps),
   ];
 }

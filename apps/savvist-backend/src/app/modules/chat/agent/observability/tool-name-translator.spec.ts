@@ -3,21 +3,20 @@ import { translateToolName } from './tool-name-translator';
 describe('ToolNameTranslator', () => {
   it('should translate mapped wishlist tools correctly', () => {
     expect(translateToolName('list_wishlist')).toBe('Listing wishlist items');
-    expect(translateToolName('create_wishlist')).toBe('Creating wishlist item');
+    expect(translateToolName('create_wishlist')).toBe('Creating wishlist item(s)');
   });
 
   it('should translate mapped expense tools correctly', () => {
     expect(translateToolName('list_expenses')).toBe('Listing expenses');
-    expect(translateToolName('get_expenses_total')).toBe('Calculating total expenses');
+    expect(translateToolName('manage_expense')).toBe('Managing expense record');
   });
 
-  it('should translate proposal tools correctly', () => {
-    expect(translateToolName('propose_wishlist_swap')).toBe('Proposing wishlist priority swap');
+  it('should translate reminder and memory tools correctly', () => {
     expect(translateToolName('list_reminders')).toBe('Listing reminders');
-    expect(translateToolName('propose_reminder')).toBe('Drafting new reminder');
-    expect(translateToolName('propose_reminder_reschedule')).toBe('Proposing reminder reschedule');
-    expect(translateToolName('propose_reminder_payment')).toBe('Proposing reminder payment recording');
-    expect(translateToolName('propose_reminder_note')).toBe('Proposing reminder note addition');
+    expect(translateToolName('create_reminder')).toBe('Creating new reminder');
+    expect(translateToolName('manage_reminder')).toBe('Managing reminder');
+    expect(translateToolName('list_memories')).toBe('Listing memory notes');
+    expect(translateToolName('manage_memory')).toBe('Managing memory note');
   });
 
   it('should provide fallback for unmapped tools using snake_case or camelCase', () => {

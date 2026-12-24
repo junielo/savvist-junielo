@@ -30,38 +30,7 @@ export async function listAccountsHelper(
 
 export async function createAccountEntryHelper(
   userId: Types.ObjectId,
-  params: { name: string; type: string; sortOrder?: number },
-  accountEntriesService: AccountEntriesService,
-  observability?: ObservabilityService,
-  logger?: Logger,
-): Promise<WriteResult> {
-  try {
-    const created = await accountEntriesService.create(userId, {
-      name: params.name,
-      type: params.type as any,
-      sortOrder: params.sortOrder,
-    });
-    const message = `Account "${created.name}" created successfully.`;
-    const result: WriteResult = {
-      success: true,
-      message,
-      records: [created],
-      action: 'created',
-    };
-    observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, result });
-    return result;
-  } catch (err: any) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger?.error('Failed to create account entry', msg);
-    const errorResult: WriteResult = { error: msg };
-    observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, error: msg });
-    return errorResult;
-  }
-}
-
-export async function createAccountEntryBatchHelper(
-  userId: Types.ObjectId,
-  params: CreateAccountEntryBatchParams,
+  params: { name?: string; type?: string; sortOrder?: number; entries?: Array<{ name: string; type: string; sortOrder?: number }> },
   accountEntriesService: AccountEntriesService,
   observability?: ObservabilityService,
   logger?: Logger,
@@ -75,7 +44,7 @@ export async function createAccountEntryBatchHelper(
 
   if (rawItems.length === 0) {
     const error = 'No account entry items specified to create.';
-    observability?.setToolCall('write-tool', { method: 'createAccountEntryBatch', userId: String(userId), params, error });
+    observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, error });
     return { error };
   }
 
@@ -84,7 +53,7 @@ export async function createAccountEntryBatchHelper(
     for (const item of rawItems) {
       const res = await accountEntriesService.create(userId, {
         name: item.name,
-        type: item.type,
+        type: item.type as any,
         sortOrder: item.sortOrder,
       });
       created.push(res);
@@ -104,13 +73,13 @@ export async function createAccountEntryBatchHelper(
       records: created,
       action: 'created',
     };
-    observability?.setToolCall('write-tool', { method: 'createAccountEntryBatch', userId: String(userId), params, result });
+    observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, result });
     return result;
   } catch (err: any) {
     const msg = err instanceof Error ? err.message : String(err);
-    logger?.error('Failed to create account entry batch', msg);
+    logger?.error('Failed to create account entry', msg);
     const errorResult: WriteResult = { error: msg };
-    observability?.setToolCall('write-tool', { method: 'createAccountEntryBatch', userId: String(userId), params, error: msg });
+    observability?.setToolCall('write-tool', { method: 'createAccountEntry', userId: String(userId), params, error: msg });
     return errorResult;
   }
 }

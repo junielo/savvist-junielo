@@ -100,7 +100,7 @@ export const respondNodeFactory = (options?: RespondNodeOptions) => {
       const [balances, pendingPayables] = await Promise.all([
         options?.readTool
           ? options.readTool.getBalances(userId, undefined, today).catch(() => null)
-          : getBalancesHelper(userId, undefined, today, options!.dashboardService!, options!.accountEntriesService!, options!.usersService!, options!.entryRecordsService!, options!.observability).catch(() => null),
+          : getBalancesHelper(userId, undefined, today, undefined, options!.dashboardService!, options!.accountEntriesService!, options!.usersService!, options!.entryRecordsService!, options!.observability).catch(() => null),
         options?.readTool
           ? options.readTool.getPendingPayables(userId).catch(() => [])
           : getPendingPayablesHelper(userId, options!.expensesService!, options!.observability).catch(() => []),

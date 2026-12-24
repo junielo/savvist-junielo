@@ -83,6 +83,7 @@ export async function getBalancesHelper(
   userId: Types.ObjectId,
   accountName: string | undefined,
   date: string | undefined,
+  includeDailyStatus: boolean | undefined,
   dashboardService: DashboardService,
   accountEntriesService: AccountEntriesService,
   usersService: UsersService,
@@ -99,7 +100,9 @@ export async function getBalancesHelper(
   const tz = user?.timeZone && isValidTimeZone(user.timeZone) ? user.timeZone : 'Asia/Manila';
   const targetDay = date ?? todayIn(tz, new Date());
 
-  const dailyStatus = await buildDailyStatus(userId, accounts, date, usersService, entryRecordsService);
+  const dailyStatus = (includeDailyStatus !== false)
+    ? await buildDailyStatus(userId, accounts, date, usersService, entryRecordsService)
+    : undefined;
 
   const latestRecordsPromises = accounts.map(async (acc) => {
     const accId = (acc as any)._id ? String((acc as any)._id) : '';
@@ -173,7 +176,7 @@ export async function getBalancesHelper(
     latestEntriesByDate: groupedByDate,
     unrecordedAccounts,
     accountCount: accounts.length,
-    dailyStatus,
+    ...(dailyStatus ? { dailyStatus } : {}),
   });
   observability?.setToolCall('read-tool', { method: 'getBalances', userId: String(userId), accountName, date: targetDay, result });
   return result;
@@ -305,7 +308,7 @@ export async function updateBalanceHelper(
 
 export async function getAccountBalanceHistoryHelper(
   userId: Types.ObjectId,
-  opts: { from: string; to: string; accountName?: string; includeArchived?: boolean },
+  opts: { from: string; to: string; accountName?: string; includeArchived?: boolean; includeDeltas?: boolean },
   accountEntriesService: AccountEntriesService,
   entryRecordsService: EntryRecordsService,
   observability?: ObservabilityService,
@@ -318,7 +321,7 @@ export async function getAccountBalanceHistoryHelper(
     const match = accounts.find((acc: any) => acc.name.toLowerCase().includes(query));
     if (!match) {
       const result = plain({ found: false, from: opts.from, to: opts.to, accountName: opts.accountName, count: 0, records: [] });
-      observability?.setToolCall('read-tool', { method: 'getAccountBalanceHistory', userId: String(userId), opts, result });
+      observability?.setToolCall('read-tool', { method: 'getBalanceHistory', userId: String(userId), opts, result });
       return result;
     }
     targetAccountId = (match as any)._id;
@@ -332,90 +335,72 @@ export async function getAccountBalanceHistoryHelper(
     balance: r.balance,
   }));
 
+  let deltas: any[] | undefined = undefined;
+  if (opts.includeDeltas) {
+    const allRecords = targetAccountId ? await entryRecordsService.findByDateRange(userId, opts.from, opts.to) : records;
+    const recordsByDay = new Map<string, any[]>();
+    for (const r of allRecords) {
+      const day = r.day;
+      if (!recordsByDay.has(day)) {
+        recordsByDay.set(day, []);
+      }
+      recordsByDay.get(day)!.push(r);
+    }
+
+    const sortedDays = Array.from(recordsByDay.keys()).sort();
+    const accountState = new Map<string, { type: string; balance: number }>();
+    deltas = [];
+    let prevPosition: { cash: number; savings: number; credit: number } | null = null;
+
+    for (const day of sortedDays) {
+      const dayRecords = recordsByDay.get(day)!;
+      for (const rec of dayRecords) {
+        accountState.set(String(rec.accountEntryId), {
+          type: rec.accountType,
+          balance: rec.balance,
+        });
+      }
+
+      let cash = 0;
+      let savings = 0;
+      let credit = 0;
+      for (const st of accountState.values()) {
+        if (st.type === 'cash') cash += st.balance;
+        else if (st.type === 'savings') savings += st.balance;
+        else if (st.type === 'credit') credit += st.balance;
+      }
+
+      const currPosition = { cash, savings, credit };
+      const netPosition = cash + savings - credit;
+
+      if (prevPosition !== null) {
+        const delta = computeDailyDelta(prevPosition, currPosition);
+        deltas.push({
+          day,
+          netPosition,
+          spentAmount: delta.spentAmount,
+          receivedAmount: delta.receivedAmount,
+        });
+      } else {
+        deltas.push({
+          day,
+          netPosition,
+          spentAmount: 0,
+          receivedAmount: 0,
+        });
+      }
+      prevPosition = currPosition;
+    }
+  }
+
   const result = plain({
     found: mappedRecords.length > 0,
     from: opts.from,
     to: opts.to,
     count: mappedRecords.length,
     records: mappedRecords,
+    ...(deltas ? { deltas } : {}),
   });
-  observability?.setToolCall('read-tool', { method: 'getAccountBalanceHistory', userId: String(userId), opts, result });
-  return result;
-}
-
-export async function getDailyDeltasHelper(
-  userId: Types.ObjectId,
-  from: string,
-  to: string,
-  accountEntriesService: AccountEntriesService,
-  entryRecordsService: EntryRecordsService,
-  observability?: ObservabilityService,
-) {
-  const [, records] = await Promise.all([
-    accountEntriesService.findAll(userId),
-    entryRecordsService.findByDateRange(userId, from, to),
-  ]);
-
-  const recordsByDay = new Map<string, any[]>();
-  for (const r of records) {
-    const day = r.day;
-    if (!recordsByDay.has(day)) {
-      recordsByDay.set(day, []);
-    }
-    recordsByDay.get(day)!.push(r);
-  }
-
-  const sortedDays = Array.from(recordsByDay.keys()).sort();
-  const accountState = new Map<string, { type: string; balance: number }>();
-  const deltas: any[] = [];
-  let prevPosition: { cash: number; savings: number; credit: number } | null = null;
-
-  for (const day of sortedDays) {
-    const dayRecords = recordsByDay.get(day)!;
-    for (const rec of dayRecords) {
-      accountState.set(String(rec.accountEntryId), {
-        type: rec.accountType,
-        balance: rec.balance,
-      });
-    }
-
-    let cash = 0;
-    let savings = 0;
-    let credit = 0;
-    for (const st of accountState.values()) {
-      if (st.type === 'cash') cash += st.balance;
-      else if (st.type === 'savings') savings += st.balance;
-      else if (st.type === 'credit') credit += st.balance;
-    }
-
-    const currPosition = { cash, savings, credit };
-    const netPosition = cash + savings - credit;
-
-    if (prevPosition !== null) {
-      const delta = computeDailyDelta(prevPosition, currPosition);
-      deltas.push({
-        day,
-        netPosition,
-        spentAmount: delta.spentAmount,
-        receivedAmount: delta.receivedAmount,
-      });
-    } else {
-      deltas.push({
-        day,
-        netPosition,
-        spentAmount: 0,
-        receivedAmount: 0,
-      });
-    }
-    prevPosition = currPosition;
-  }
-
-  const result = plain({
-    from,
-    to,
-    count: deltas.length,
-    deltas,
-  });
-  observability?.setToolCall('read-tool', { method: 'getDailyDeltas', userId: String(userId), from, to, result });
+  observability?.setToolCall('read-tool', { method: 'getBalanceHistory', userId: String(userId), opts, result });
   return result;
 }

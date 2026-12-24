@@ -64,7 +64,7 @@ export interface CreateWishlistParams {
 
 export interface UpdateWishlistParams {
   id?: string;
-  targetName: string;
+  targetName?: string;
   previousName?: string;
   previousAmount?: number;
   previousPriority?: string;
@@ -131,7 +131,7 @@ export interface ConflictItem {
 }
 
 export type WriteResult =
-  | { success: true; message: string; records: unknown[]; action: 'created' | 'updated' | 'mixed' }
+  | { success: true; message: string; records: unknown[]; action: 'created' | 'updated' | 'deleted' | 'mixed' }
   | {
       conflict: true;
       conflicts: ConflictItem[];

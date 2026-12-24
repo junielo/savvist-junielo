@@ -69,65 +69,71 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
     }
   );
 
-  const estimateBurnRateTool = tool(
-    async ({ days }, config) => {
+  const analyzeSpendingTool = tool(
+    async ({ mode, days, groupBy }, config) => {
       const userIdStr = (config?.configurable as any)?.userId;
       if (!userIdStr) {
         return { ok: false, error: { code: 'missing_user_data', message: 'User ID not found' } };
       }
       try {
         const userId = new Types.ObjectId(userIdStr);
-        const metrics = await getDailyMetricsHelper(userId, days ?? 90, dailyMetricsService, observability);
-        const dailyRecords = (metrics as any).metrics?.map((m: any) => ({ day: m.day, spent: m.spentAmount ?? 0 })) ?? [];
-        const result = estimateBurnRate({ dailyRecords });
-        return { ok: true, data: result };
+        const effectiveMode = mode ?? 'both';
+        const burnDays = days ?? 90;
+        const patternDays = days ?? 30;
+
+        let burnRateResult: any = undefined;
+        let patternResult: any = undefined;
+
+        if (effectiveMode === 'burn_rate' || effectiveMode === 'both') {
+          const metrics = await getDailyMetricsHelper(userId, burnDays, dailyMetricsService, observability);
+          const dailyRecords = (metrics as any).metrics?.map((m: any) => ({ day: m.day, spent: m.spentAmount ?? 0 })) ?? [];
+          burnRateResult = estimateBurnRate({ dailyRecords });
+        }
+
+        if (effectiveMode === 'pattern' || effectiveMode === 'both') {
+          const [expenses, logs] = await Promise.all([
+            getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability),
+            getRecordLogsHelper(userId, { limit: patternDays }, recordLogsService, observability),
+          ]);
+          patternResult = spendingPattern({
+            expenses: (expenses as any).matched ?? [],
+            recordLogs: (logs as any).logs ?? [],
+            groupBy,
+          });
+        }
+
+        if (effectiveMode === 'burn_rate') {
+          return { ok: true, data: burnRateResult };
+        }
+        if (effectiveMode === 'pattern') {
+          return { ok: true, data: patternResult };
+        }
+        return {
+          ok: true,
+          data: {
+            burnRate: burnRateResult,
+            pattern: patternResult,
+          },
+        };
       } catch (err: any) {
         return { ok: false, error: { code: 'invalid_args', message: err?.message ?? String(err) } };
       }
     },
     {
-      name: 'estimate_burn_rate',
+      name: 'analyze_spending',
       description:
-        'Estimate the user\'s average daily burn rate, confidence level (low, medium, high), unusual large spending days (exceeding 2.5x the average burn rate), and assumptions based on historical daily spending metrics over a specified lookback period (default 90 days). Queries daily spending records and analyzes spending behavior for cashflow projection and financial health assessments.',
+        'Analyze spending behavior and burn rates. Supports mode: "burn_rate" (average daily burn rate, confidence level, unusual large spending days), "pattern" (top categories, averages, and time-based groupings like dayOfWeek, nthWeek, month), or "both" (default). Supports optional days (1-365) and groupBy.',
       schema: z.object({
+        mode: z
+          .enum(['burn_rate', 'pattern', 'both'])
+          .optional()
+          .describe('Analysis mode: "burn_rate", "pattern", or "both" (default: "both")'),
         days: z
           .number()
           .min(1, 'Days must be at least 1')
           .max(365, 'Days cannot exceed 365')
           .optional()
-          .describe('Number of past days of daily metrics to analyze (default: 90, range: 1-365)'),
-      }).passthrough(),
-    }
-  );
-
-  const spendingPatternTool = tool(
-    async ({ days, groupBy }, config) => {
-      const userIdStr = (config?.configurable as any)?.userId;
-      if (!userIdStr) return { error: 'User ID not found' };
-      try {
-        const userId = new Types.ObjectId(userIdStr);
-        const [expenses, logs] = await Promise.all([
-          getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability),
-          getRecordLogsHelper(userId, { limit: days ?? 30 }, recordLogsService, observability),
-        ]);
-        const result = spendingPattern({
-          expenses: (expenses as any).matched ?? [],
-          recordLogs: (logs as any).logs ?? [],
-          groupBy,
-        });
-        return { ok: true, data: result };
-      } catch (err: any) {
-        return { ok: false, error: { code: 'invalid_args', message: err?.message ?? String(err) } };
-      }
-    },
-    {
-      name: 'spending_pattern',
-      description: 'Analyze spending patterns, top categories, averages, and time-based groupings (dayOfWeek, nthWeek, month) to identify peak and quietest spending periods and answer when the user spends most.',
-      schema: z.object({
-        days: z
-          .number()
-          .optional()
-          .describe('Number of days to analyze (default 30)'),
+          .describe('Number of past days to analyze (default: 90 for burn rate, 30 for pattern)'),
         groupBy: z
           .enum(['dayOfWeek', 'nthWeek', 'month'])
           .optional()
@@ -138,7 +144,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
 
   async function loadSafeToSpendInputs(userId: Types.ObjectId) {
     const [balances, profile] = await Promise.all([
-      getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
+      getBalancesHelper(userId, undefined, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
       getProfileHelper(userId, usersService, observability).catch(() => null),
     ]);
     const cash = (balances as any)?.summary?.actualCash ?? (balances as any)?.total ?? 0;
@@ -160,7 +166,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
       try {
         const userId = new Types.ObjectId(userIdStr);
         const [balances, profile, dailyMetricsRes] = await Promise.all([
-          getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
+          getBalancesHelper(userId, undefined, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
           getProfileHelper(userId, usersService, observability).catch(() => null),
           getDailyMetricsHelper(userId, 84, dailyMetricsService, observability).catch(() => null),
         ]);
@@ -260,7 +266,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
       try {
         const userId = new Types.ObjectId(userIdStr);
         const [balances, profile, expenses, dailyMetricsRes] = await Promise.all([
-          getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
+          getBalancesHelper(userId, undefined, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
           getProfileHelper(userId, usersService, observability).catch(() => null),
           getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability).catch(() => null),
           getDailyMetricsHelper(userId, 84, dailyMetricsService, observability).catch(() => null),
@@ -347,7 +353,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
       try {
         const userId = new Types.ObjectId(userIdStr);
         const [balances, profile, expenses, dailyMetricsRes] = await Promise.all([
-          getBalancesHelper(userId, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
+          getBalancesHelper(userId, undefined, undefined, undefined, dashboardService, accountEntriesService, usersService, entryRecordsService, observability).catch(() => null),
           getProfileHelper(userId, usersService, observability).catch(() => null),
           getExpensesHelper(userId, undefined, undefined, expensesService, usersService, deps.jevClient, observability).catch(() => null),
           getDailyMetricsHelper(userId, 84, dailyMetricsService, observability).catch(() => null),
@@ -463,8 +469,7 @@ export function getAnalyticsTools(deps: WrappedServiceToolsDeps) {
 
   return [
     expenseCalendarTool,
-    estimateBurnRateTool,
-    spendingPatternTool,
+    analyzeSpendingTool,
     evaluateBasketAffordabilityTool,
     getSafeSpendingRangeTool,
     cashflowProjectionTool,
