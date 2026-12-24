@@ -3,16 +3,22 @@
 .elevated-toolbar {
   display: flex;
   align-items: center;
-  height: 64px;
-  background-color: #FFFFFF !important;
-  color: #0F172A !important;
-  border-bottom: 1px solid #E2E8F0;
+  height: 60px;
+  background-color: var(--savvist-frosted-bar) !important;
+  backdrop-filter: var(--savvist-backdrop-blur);
+  -webkit-backdrop-filter: var(--savvist-backdrop-blur);
+  color: var(--savvist-text-primary) !important;
+  border-bottom: 1px solid var(--savvist-border);
   box-shadow: none !important;
   padding: 0 24px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
 
   @media (max-width: 639.98px) {
-    height: 56px;
+    height: 52px;
     padding: 0 16px;
+    padding-top: env(safe-area-inset-top, 0px);
   }
 }
 
@@ -20,33 +26,14 @@
   display: flex;
   align-items: center;
   gap: 12px;
-
-  .hamburger-btn {
-    display: none;
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    min-width: 40px;
-    border-radius: 10px;
-    color: #475569;
-
-    @media (max-width: 1023.98px) {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    &:hover {
-      background-color: #F1F5F9;
-      color: #0F172A;
-    }
-  }
+  min-width: 0;
+  flex: 1;
 
   .page-title {
     margin: 0;
     font-size: 18px;
     font-weight: 600;
-    color: #0F172A;
+    color: var(--savvist-text-primary);
     letter-spacing: -0.01em;
     white-space: nowrap;
     overflow: hidden;
@@ -59,7 +46,7 @@
 }
 
 .example-spacer {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
 }
 
 .toolbar-right {
@@ -75,26 +62,58 @@
     font-family: inherit;
     font-size: 14px;
     font-weight: 500;
-    border-radius: 8px;
+    border-radius: var(--savvist-radius-md);
     height: 36px;
     display: flex;
     align-items: center;
     gap: 6px;
+    cursor: pointer;
+  }
+
+  .theme-toggle-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    justify-content: center;
+    border-radius: var(--savvist-radius-md);
+    background: transparent;
+    border: 1px solid var(--savvist-border);
+    color: var(--savvist-text-secondary);
+
+    @media (max-width: 639.98px) {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+    }
+
+    &:hover {
+      background-color: var(--savvist-surface-hover);
+      color: var(--savvist-text-primary);
+      border-color: var(--savvist-border-hover);
+    }
+
+    mat-icon {
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+    }
   }
 
   .salary-btn {
     padding: 0 12px;
-    border: 1px solid #E2E8F0;
-    background-color: #FFFFFF;
-    color: #0F172A;
+    border: 1px solid var(--savvist-border);
+    background-color: var(--savvist-surface);
+    color: var(--savvist-text-primary);
+    height: 40px;
 
     &:hover {
-      background-color: #F8FAFC;
-      border-color: #CBD5E1;
+      background-color: var(--savvist-surface-hover);
+      border-color: var(--savvist-border-hover);
     }
 
     .currency-prefix {
-      color: #64748B;
+      color: var(--savvist-text-muted);
       font-weight: 500;
       font-size: 13px;
       margin-right: 4px;
@@ -102,15 +121,17 @@
 
     .amount {
       font-weight: 600;
-      color: #0F172A;
+      color: var(--savvist-text-primary);
     }
   }
 
   .add-amounts-btn {
     padding: 0 14px;
-    background-color: #EFF6FF;
-    color: #1D4ED8;
+    background-color: var(--savvist-primary-soft);
+    color: var(--savvist-primary-interactive);
     font-weight: 600;
+    border: 1px solid var(--savvist-primary-border);
+    height: 40px;
 
     .short-label {
       display: none;
@@ -127,19 +148,22 @@
     }
 
     &:hover {
-      background-color: #DBEAFE;
+      background-color: var(--savvist-primary-hover);
+      color: #FFFFFF;
     }
   }
 
   .logout-btn {
     padding: 0 12px;
-    color: #475569;
+    color: var(--savvist-text-secondary);
     background: transparent;
+    border: 1px solid transparent;
+    height: 40px;
 
     @media (max-width: 639.98px) {
-      width: 36px;
-      height: 36px;
-      min-width: 36px;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
       padding: 0;
       justify-content: center;
 
@@ -149,8 +173,9 @@
     }
 
     &:hover {
-      background-color: #FEF2F2;
-      color: #B91C1C;
+      background-color: var(--savvist-danger-surface);
+      color: var(--savvist-danger-text);
+      border-color: var(--savvist-danger-border);
     }
   }
 }

@@ -7,26 +7,26 @@
   max-width: 58rem;
   width: 100%;
   margin: 0 auto;
-  padding: 0.75rem 1rem 1.5rem 1rem;
+  padding: 0.75rem 1rem 1rem 1rem;
 }
 
 .composer-pill {
   display: flex;
   align-items: flex-end;
-  background-color: var(--mat-sys-surface-container, #222222);
-  border: 1px solid var(--mat-sys-outline-variant, #333333);
+  background-color: var(--savvist-surface-secondary);
+  border: 1px solid var(--savvist-border);
   border-radius: 9999px;
   padding: 0.5rem 0.5rem 0.5rem 1.25rem;
   transition: border-color 0.15s, box-shadow 0.15s;
 
   &:focus-within:not(.disabled) {
-    border-color: var(--mat-sys-primary, #9ec5ff);
-    box-shadow: 0 0 0 1px var(--mat-sys-primary, #9ec5ff);
+    border-color: var(--savvist-primary);
+    box-shadow: var(--savvist-focus-ring);
   }
 
   &.disabled {
     opacity: 0.6;
-    background-color: var(--mat-sys-surface-container-low, #1b1b1b);
+    background-color: var(--savvist-surface-subtle);
     cursor: not-allowed;
   }
 }
@@ -36,7 +36,7 @@
   background: transparent;
   border: none;
   outline: none;
-  color: var(--mat-sys-on-surface, #e0e0e0);
+  color: var(--savvist-text-primary);
   font-family: inherit;
   font-size: 1rem;
   line-height: 1.5;
@@ -46,7 +46,7 @@
   padding: 0.375rem 0;
 
   &::placeholder {
-    color: var(--mat-sys-on-surface-variant, #888888);
+    color: var(--savvist-text-disabled);
   }
 
   &:disabled {
@@ -54,19 +54,19 @@
   }
 }
 
-.send-btn {
+.send-btn, .stop-btn {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background-color: var(--mat-sys-primary, #9ec5ff);
-  color: var(--mat-sys-on-primary, #001f3f);
+  background-color: var(--savvist-primary);
+  color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   border: none;
   cursor: pointer;
-  transition: background-color 0.15s, opacity 0.15s;
+  transition: filter 0.15s, opacity 0.15s;
   margin-left: 0.5rem;
 
   mat-icon {
@@ -80,9 +80,15 @@
   }
 
   &:disabled {
-    background-color: var(--mat-sys-surface-variant, #333333);
-    color: var(--mat-sys-on-surface-variant, #777777);
+    background-color: var(--savvist-surface-secondary);
+    color: var(--savvist-text-disabled);
     opacity: 0.5;
     cursor: not-allowed;
   }
+}
+
+.stop-btn {
+  background-color: var(--savvist-danger-surface);
+  color: var(--savvist-danger-text);
+  border: 1px solid var(--savvist-danger-border);
 }

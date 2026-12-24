@@ -1,18 +1,12 @@
+import { vi } from 'vitest';
+
 class ResizeObserverMock {
-  constructor(callback: ResizeObserverCallback) {
-    void callback;
-  }
-  observe(): void {
-    // Intentionally empty mock implementation
-  }
-  unobserve(): void {
-    // Intentionally empty mock implementation
-  }
-  disconnect(): void {
-    // Intentionally empty mock implementation
-  }
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
 }
-(globalThis as unknown as { ResizeObserver: typeof ResizeObserverMock }).ResizeObserver = ResizeObserverMock;
+
+vi.stubGlobal('ResizeObserver', ResizeObserverMock);
 if (typeof window !== 'undefined') {
-  (window as unknown as { ResizeObserver: typeof ResizeObserverMock }).ResizeObserver = ResizeObserverMock;
+  window.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
 }

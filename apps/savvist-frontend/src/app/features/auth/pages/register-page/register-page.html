@@ -1,4 +1,15 @@
 <div class="auth-container">
+  <div class="auth-theme-toggle">
+    <button
+      mat-icon-button
+      type="button"
+      (click)="themeService.toggleTheme()"
+      [attr.aria-label]="themeService.activeTheme() === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'"
+      [title]="themeService.activeTheme() === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'">
+      <mat-icon>{{ themeService.activeTheme() === 'dark' ? 'light_mode' : 'dark_mode' }}</mat-icon>
+    </button>
+  </div>
+
   <mat-card class="auth-card">
     <mat-card-header>
       <div class="auth-brand-lockup">

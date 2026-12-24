@@ -5,8 +5,9 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #F8FAFC;
-  background-image: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.06) 0%, transparent 60%);
+  position: relative;
+  background: var(--savvist-canvas);
+  background-image: radial-gradient(circle at 50% 0%, var(--savvist-primary-soft) 0%, transparent 60%);
   padding: 24px;
   box-sizing: border-box;
 
@@ -15,13 +16,30 @@
   }
 }
 
+.auth-theme-toggle {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 10;
+
+  button {
+    background: var(--savvist-surface) !important;
+    border: 1px solid var(--savvist-border) !important;
+    color: var(--savvist-text-primary) !important;
+    box-shadow: var(--savvist-shadow-sm);
+    width: 44px;
+    height: 44px;
+    border-radius: var(--savvist-radius-full) !important;
+  }
+}
+
 .auth-card {
   width: 100%;
   max-width: 440px;
-  background: #FFFFFF !important;
-  border: 1px solid #E2E8F0 !important;
-  border-radius: 16px !important;
-  box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.10) !important;
+  background: var(--savvist-surface) !important;
+  border: 1px solid var(--savvist-border) !important;
+  border-radius: 20px !important;
+  box-shadow: var(--savvist-shadow-dialog) !important;
   padding: 36px 32px !important;
   box-sizing: border-box;
 
@@ -50,7 +68,7 @@
     .brand-icon {
       width: 36px;
       height: 36px;
-      background: #2563EB;
+      background: var(--savvist-primary);
       color: #FFFFFF;
       border-radius: 10px;
       display: flex;
@@ -67,7 +85,7 @@
     .brand-name {
       font-size: 20px;
       font-weight: 700;
-      color: #0F172A;
+      color: var(--savvist-text-primary);
       letter-spacing: -0.02em;
     }
   }
@@ -75,14 +93,14 @@
   .auth-heading {
     font-size: 22px;
     font-weight: 700;
-    color: #0F172A;
+    color: var(--savvist-text-primary);
     margin: 0 0 6px 0;
     letter-spacing: -0.02em;
   }
 
   .auth-subtitle {
     font-size: 14px;
-    color: #64748B;
+    color: var(--savvist-text-muted);
     margin: 0 0 24px 0;
     line-height: 1.5;
   }
@@ -91,33 +109,35 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 16px;
-    margin: 20px 0;
     text-align: center;
+    padding: 24px 0;
 
-    mat-spinner {
-      margin: 16px auto;
+    p {
+      color: var(--savvist-text-secondary);
+      font-size: 15px;
+      margin: 20px 0 24px 0;
+      line-height: 1.5;
     }
 
     .status-icon-badge {
       width: 56px;
       height: 56px;
-      border-radius: 9999px;
+      border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 4px;
+      margin-bottom: 16px;
 
       &.success {
-        background: #F0FDF4;
-        color: #16A34A;
-        border: 1px solid #BBF7D0;
+        background: var(--savvist-success-surface);
+        border: 1px solid var(--savvist-success-border);
+        color: var(--savvist-success-text);
       }
 
       &.error {
-        background: #FEF2F2;
-        color: #DC2626;
-        border: 1px solid #FECACA;
+        background: var(--savvist-danger-surface);
+        border: 1px solid var(--savvist-danger-border);
+        color: var(--savvist-danger-text);
       }
 
       mat-icon {
@@ -125,13 +145,6 @@
         width: 32px;
         height: 32px;
       }
-    }
-
-    p {
-      font-size: 14px;
-      color: #475569;
-      line-height: 1.5;
-      margin: 0;
     }
   }
 
@@ -141,13 +154,12 @@
     font-size: 14px;
     font-weight: 600;
     border-radius: 10px !important;
-    background-color: #2563EB !important;
+    background-color: var(--savvist-primary) !important;
     color: #FFFFFF !important;
-    margin-top: 8px;
     box-shadow: none !important;
 
     &:hover {
-      background-color: #1D4ED8 !important;
+      background-color: var(--savvist-primary-hover) !important;
     }
   }
 }

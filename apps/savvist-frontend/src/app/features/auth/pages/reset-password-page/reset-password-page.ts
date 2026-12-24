@@ -10,6 +10,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ThemeService } from '../../../../core/services/theme.service';
 import { ApiError } from '../../../../core/http/api-error';
 import { SharedDialog } from '../../../../shared/layout/shared-dialog/shared-dialog';
 
@@ -46,6 +47,7 @@ interface ResetFormValues {
 })
 export class ResetPasswordPage implements OnInit {
   private readonly authService = inject(AuthService);
+  protected readonly themeService = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);

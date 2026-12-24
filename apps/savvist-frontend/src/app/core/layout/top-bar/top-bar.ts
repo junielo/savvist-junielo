@@ -1,4 +1,4 @@
-import { Component, inject, output } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -9,6 +9,7 @@ import { filter, map } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { UserService } from '../../services/user.service';
 import { AuthService } from '../../services/auth.service';
+import { ThemeService } from '../../services/theme.service';
 import { CreateEntryDialog } from '../dialogs/create-entry-dialog/create-entry-dialog';
 import { UserProfileDialog } from '../dialogs/user-profile-dialog/user-profile-dialog';
 import { SharedDialog } from '../../../shared/layout/shared-dialog/shared-dialog';
@@ -29,11 +30,10 @@ export class TopBar {
   private readonly router = inject(Router);
   private readonly userService = inject(UserService);
   protected readonly authService = inject(AuthService);
+  protected readonly themeService = inject(ThemeService);
   private readonly dialog = inject(MatDialog);
   protected readonly user = this.userService.user;
   protected readonly isLoading = this.userService.isLoading;
-
-  readonly toggleSidebar = output<void>();
 
   private currentTitle(): string {
     let route = this.router.routerState.snapshot.root;

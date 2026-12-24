@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ThemeService } from '../../../../core/services/theme.service';
 import { ApiError } from '../../../../core/http/api-error';
 
 type VerificationState = 'missing-token' | 'verifying' | 'success' | 'error';
@@ -27,6 +28,7 @@ type VerificationState = 'missing-token' | 'verifying' | 'success' | 'error';
 })
 export class ConfirmEmailPage implements OnInit {
   private readonly authService = inject(AuthService);
+  protected readonly themeService = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
 
   protected readonly state = signal<VerificationState>('verifying');

@@ -1,45 +1,53 @@
 // Include theming for Angular Material with `mat.theme()`.
 @use '@angular/material' as mat;
 
-:root {
-  // Color Palette (60–30–10 Light Finance Theme)
-  --savvist-canvas: #F8FAFC;
+:root, [data-theme="light"] {
+  // Color Palette (iOS Grouped Daylight × Savvist)
+  --savvist-canvas: #F2F2F7;
   --savvist-surface: #FFFFFF;
-  --savvist-surface-secondary: #F1F5F9;
-  --savvist-surface-sidebar: #F4F7FE;
-  --savvist-surface-hover: #F8FAFC;
-  --savvist-surface-hover-tint: #EFF6FF;
+  --savvist-surface-secondary: #E5E5EA;
+  --savvist-surface-sidebar: #FFFFFF;
+  --savvist-surface-subtle: #F5F5F9;
+  --savvist-surface-hover: #F5F5F9;
+  --savvist-surface-hover-tint: rgba(0, 102, 214, 0.10);
+  --savvist-frosted-bar: rgba(255, 255, 255, 0.82);
+  --savvist-backdrop-blur: blur(20px) saturate(180%);
 
-  --savvist-border: #E2E8F0;
-  --savvist-divider: #F1F5F9;
-  --savvist-border-hover: #CBD5E1;
+  --savvist-border: rgba(60, 60, 67, 0.14);
+  --savvist-border-fallback: #E0E0E6;
+  --savvist-divider: rgba(60, 60, 67, 0.09);
+  --savvist-divider-fallback: #ECECF0;
+  --savvist-border-hover: rgba(60, 60, 67, 0.24);
+  --savvist-border-hover-fallback: #C7C7CC;
 
-  --savvist-text-primary: #0F172A;
-  --savvist-text-secondary: #475569;
-  --savvist-text-muted: #64748B;
-  --savvist-text-disabled: #94A3B8;
+  --savvist-text-primary: #1C1C1E;
+  --savvist-text-secondary: #48484A;
+  --savvist-text-muted: #636366;
+  --savvist-text-disabled: #8E8E93;
+  --savvist-metadata-tracking: normal;
 
-  --savvist-primary: #2563EB;
-  --savvist-primary-hover: #1D4ED8;
-  --savvist-primary-active: #1E40AF;
-  --savvist-primary-soft: #EFF6FF;
-  --savvist-primary-border: #BFDBFE;
-  --savvist-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  --savvist-primary: #0066D6;
+  --savvist-primary-interactive: #0066D6;
+  --savvist-primary-hover: #0055B3;
+  --savvist-primary-active: #004494;
+  --savvist-primary-soft: rgba(0, 102, 214, 0.10);
+  --savvist-primary-border: rgba(0, 102, 214, 0.26);
+  --savvist-focus-ring: 0 0 0 3px rgba(0, 102, 214, 0.28);
 
-  --savvist-success-text: #15803D;
-  --savvist-success-icon: #16A34A;
-  --savvist-success-surface: #F0FDF4;
-  --savvist-success-border: #BBF7D0;
+  --savvist-success-text: #177A3A;
+  --savvist-success-icon: #248A3D;
+  --savvist-success-surface: #EAF8EE;
+  --savvist-success-border: #B8E6C6;
 
-  --savvist-warning-text: #B45309;
-  --savvist-warning-icon: #D97706;
-  --savvist-warning-surface: #FFFBEB;
-  --savvist-warning-border: #FDE68A;
+  --savvist-warning-text: #9A5B00;
+  --savvist-warning-icon: #C97A00;
+  --savvist-warning-surface: #FFF6E5;
+  --savvist-warning-border: #FAD9A0;
 
-  --savvist-danger-text: #B91C1C;
-  --savvist-danger-icon: #DC2626;
-  --savvist-danger-surface: #FEF2F2;
-  --savvist-danger-border: #FECACA;
+  --savvist-danger-text: #C92A2A;
+  --savvist-danger-icon: #D70015;
+  --savvist-danger-surface: #FFECEC;
+  --savvist-danger-border: #F9BDBD;
 
   // Typography
   --savvist-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -53,22 +61,80 @@
   --savvist-space-6: 24px;
   --savvist-space-8: 32px;
 
-  // Corner Radius Scale
+  // Corner Radius Scale (Soft iOS Continuous Geometry)
   --savvist-radius-sm: 8px;
   --savvist-radius-md: 10px;
   --savvist-radius-lg: 12px;
-  --savvist-radius-xl: 14px;
-  --savvist-radius-dialog: 16px;
+  --savvist-radius-xl: 16px;
+  --savvist-radius-dialog: 20px;
+  --savvist-radius-sheet: 24px 24px 0 0;
   --savvist-radius-full: 9999px;
 
   // Elevation & Shadows
-  --savvist-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --savvist-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
-  --savvist-shadow-lg: 0 10px 30px -12px rgba(15, 23, 42, 0.10);
-  --savvist-shadow-dialog: 0 20px 40px -12px rgba(15, 23, 42, 0.18);
+  --savvist-shadow-sm: 0 1px 2px rgba(28, 28, 30, 0.05);
+  --savvist-shadow-card: 0 1px 2px rgba(28, 28, 30, 0.05);
+  --savvist-shadow-hover: 0 4px 14px rgba(28, 28, 30, 0.08);
+  --savvist-shadow-lg: 0 10px 30px -12px rgba(28, 28, 30, 0.10);
+  --savvist-shadow-dialog: 0 20px 44px -12px rgba(28, 28, 30, 0.22);
+  --savvist-backdrop: rgba(28, 28, 30, 0.42);
 
   // Motion
   --savvist-transition: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="dark"] {
+  // Color Palette (iOS Elevated Dark × Savvist)
+  --savvist-canvas: #0B0B0F;
+  --savvist-surface: #1C1C1E;
+  --savvist-surface-secondary: #2C2C2E;
+  --savvist-surface-sidebar: #1C1C1E;
+  --savvist-surface-subtle: #242428;
+  --savvist-surface-hover: #242428;
+  --savvist-surface-hover-tint: rgba(64, 156, 255, 0.16);
+  --savvist-frosted-bar: rgba(28, 28, 30, 0.82);
+  --savvist-backdrop-blur: blur(20px) saturate(180%);
+
+  --savvist-border: rgba(255, 255, 255, 0.12);
+  --savvist-border-fallback: #2E2E32;
+  --savvist-divider: rgba(255, 255, 255, 0.08);
+  --savvist-divider-fallback: #26262A;
+  --savvist-border-hover: rgba(255, 255, 255, 0.22);
+  --savvist-border-hover-fallback: #44444A;
+
+  --savvist-text-primary: #F5F5F7;
+  --savvist-text-secondary: #C7C7CC;
+  --savvist-text-muted: #98989F;
+  --savvist-text-disabled: #636366;
+  --savvist-metadata-tracking: 0.01em;
+
+  --savvist-primary: #0A74E8;
+  --savvist-primary-interactive: #409CFF;
+  --savvist-primary-hover: #2485F0;
+  --savvist-primary-active: #0860C2;
+  --savvist-primary-soft: rgba(64, 156, 255, 0.16);
+  --savvist-primary-border: rgba(64, 156, 255, 0.34);
+  --savvist-focus-ring: 0 0 0 3px rgba(64, 156, 255, 0.36);
+
+  --savvist-success-text: #32D74B;
+  --savvist-success-icon: #30D158;
+  --savvist-success-surface: rgba(48, 209, 88, 0.15);
+  --savvist-success-border: rgba(48, 209, 88, 0.32);
+
+  --savvist-warning-text: #FFB340;
+  --savvist-warning-icon: #FF9F0A;
+  --savvist-warning-surface: rgba(255, 159, 10, 0.15);
+  --savvist-warning-border: rgba(255, 159, 10, 0.34);
+
+  --savvist-danger-text: #FF6961;
+  --savvist-danger-icon: #FF453A;
+  --savvist-danger-surface: rgba(255, 69, 58, 0.16);
+  --savvist-danger-border: rgba(255, 69, 58, 0.34);
+
+  --savvist-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --savvist-shadow-hover: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --savvist-shadow-lg: 0 10px 30px -12px rgba(0, 0, 0, 0.50);
+  --savvist-shadow-dialog: 0 20px 44px -12px rgba(0, 0, 0, 0.65);
+  --savvist-backdrop: rgba(0, 0, 0, 0.62);
 }
 
 html {
@@ -88,7 +154,6 @@ html {
 }
 
 body {
-  color-scheme: light;
   background-color: var(--savvist-canvas);
   color: var(--savvist-text-primary);
   font-family: var(--savvist-font-sans);
@@ -136,6 +201,11 @@ body {
 // Tabular Numerals Utility
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+// Muted text optical tracking compensation in dark mode
+.text-muted, .text-secondary, caption, small {
+  letter-spacing: var(--savvist-metadata-tracking);
 }
 
 // Reusable Subtle Error Banner
@@ -336,16 +406,82 @@ body {
   }
 }
 
-// Global Material Dialog Overrides for Design System
+// Global Material Dialog Overrides for Design System & iOS Bottom Sheets
 .mat-mdc-dialog-container {
-  border-radius: var(--savvist-radius-dialog, 16px) !important;
+  --mdc-dialog-container-shape: 20px;
+  --mdc-dialog-container-color: var(--savvist-surface, #FFFFFF);
+  --mdc-dialog-subhead-color: var(--savvist-text-primary, #1C1C1E);
+  --mdc-dialog-supporting-text-color: var(--savvist-text-secondary, #48484A);
+  
+  border-radius: var(--savvist-radius-dialog, 20px) !important;
   background-color: var(--savvist-surface, #FFFFFF) !important;
-  box-shadow: var(--savvist-shadow-dialog, 0 20px 40px -12px rgba(15, 23, 42, 0.18)) !important;
+  color: var(--savvist-text-primary, #1C1C1E) !important;
+  box-shadow: var(--savvist-shadow-dialog, 0 20px 44px -12px rgba(28, 28, 30, 0.22)) !important;
   padding: 0 !important;
   overflow: hidden !important;
+
+  .mdc-dialog__surface {
+    background-color: var(--savvist-surface, #FFFFFF) !important;
+    color: var(--savvist-text-primary, #1C1C1E) !important;
+    border-radius: var(--savvist-radius-dialog, 20px) !important;
+    border: 1px solid var(--savvist-border, rgba(60, 60, 67, 0.14)) !important;
+    box-shadow: var(--savvist-shadow-dialog) !important;
+    overflow: hidden !important;
+  }
+}
+
+// SharedDialog / Alert Modals always centered with iOS alert styling on all viewports
+.shared-alert-dialog,
+.mat-mdc-dialog-container:has(app-shared-dialog) {
+  .mdc-dialog__surface {
+    width: min(400px, calc(100vw - 32px)) !important;
+    max-width: 400px !important;
+    border-radius: 20px !important;
+  }
+}
+
+// Mobile Bottom Sheets (< 640px) for form dialogs
+@media (max-width: 639.98px) {
+  .cdk-overlay-pane:not(.shared-alert-dialog-pane) {
+    position: fixed !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    transform: none !important;
+
+    .mat-mdc-dialog-container {
+      width: 100% !important;
+      max-width: 100% !important;
+      max-height: 88dvh !important;
+      border-bottom-left-radius: 0 !important;
+      border-bottom-right-radius: 0 !important;
+
+      .mdc-dialog__surface {
+        border-radius: 24px 24px 0 0 !important;
+        max-height: 88dvh !important;
+        display: flex !important;
+        flex-direction: column !important;
+        border-bottom: none !important;
+      }
+    }
+  }
+
+  // Grabber bar at top of mobile bottom sheets
+  .mat-dialog-content::before {
+    content: '';
+    display: block;
+    width: 36px;
+    height: 5px;
+    background-color: var(--savvist-border-hover, #C7C7CC);
+    border-radius: 9999px;
+    margin: 4px auto 16px auto;
+    flex-shrink: 0;
+  }
 }
 
 .cdk-overlay-backdrop.cdk-overlay-dark-backdrop {
-  background: rgba(15, 23, 42, 0.45) !important;
+  background: var(--savvist-backdrop, rgba(28, 28, 30, 0.42)) !important;
 }
-

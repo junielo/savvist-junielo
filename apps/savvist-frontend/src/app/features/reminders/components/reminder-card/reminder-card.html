@@ -3,7 +3,7 @@
     <div class="header-main">
       <span class="description">{{ reminder().description }}</span>
       @if (reminder().counterparty) {
-        <span class="counterparty">({{ reminder().counterparty }})</span>
+        <span class="counterparty">· {{ reminder().counterparty }}</span>
       }
     </div>
     <div class="badges">
@@ -23,29 +23,29 @@
     <div class="amounts-row">
       <div class="amount-group">
         <span class="label">Total</span>
-        <span class="value">{{ reminder().amount | currency }}</span>
+        <span class="value tabular-nums">{{ reminder().amount | currency }}</span>
       </div>
       <div class="amount-group">
         <span class="label">Paid</span>
-        <span class="value paid">{{ reminder().paidTotal | currency }}</span>
+        <span class="value paid tabular-nums">{{ reminder().paidTotal | currency }}</span>
       </div>
       <div class="amount-group">
         <span class="label">Remaining</span>
-        <span class="value remaining">{{ reminder().remainingAmount | currency }}</span>
+        <span class="value remaining tabular-nums">{{ reminder().remainingAmount | currency }}</span>
       </div>
     </div>
 
     @if (reminder().partialPayments && reminder().partialPayments.length > 0) {
       <div class="progress-container">
         <mat-progress-bar mode="determinate" [value]="progressPercent"></mat-progress-bar>
-        <span class="progress-text">{{ progressPercent | number:'1.0-0' }}% Paid</span>
+        <span class="progress-text tabular-nums">{{ progressPercent | number:'1.0-0' }}% Paid</span>
       </div>
     }
 
     <div class="date-row">
       <mat-icon class="date-icon">event</mat-icon>
       <span class="date-label">Due Date:</span>
-      <span class="date-value" [class.text-danger]="reminder().overdue && reminder().status === 'pending'">
+      <span class="date-value tabular-nums" [class.text-danger]="reminder().overdue && reminder().status === 'pending'">
         {{ reminder().scheduledDate | date:'mediumDate' }}
       </span>
     </div>
@@ -71,7 +71,7 @@
           @for (d of reminder().scheduledDates; track $index) {
             <li [class.active-date]="$last">
               <mat-icon>{{ $first ? 'flag' : ($last ? 'event_upcoming' : 'history') }}</mat-icon>
-              <span>{{ d | date:'mediumDate' }}</span>
+              <span class="tabular-nums">{{ d | date:'mediumDate' }}</span>
               @if ($last) {
                 <span class="tag-active">Active</span>
               }
@@ -90,11 +90,11 @@
             @for (p of reminder().partialPayments; track p.id) {
               <li>
                 <div class="item-info">
-                  <span class="item-amount">{{ p.amount | currency }}</span>
-                  <span class="item-date">{{ p.date | date:'mediumDate' }}</span>
+                  <span class="item-amount tabular-nums">{{ p.amount | currency }}</span>
+                  <span class="item-date tabular-nums">{{ p.date | date:'mediumDate' }}</span>
                 </div>
                 @if (reminder().status !== 'cancelled') {
-                  <button mat-icon-button color="warn" (click)="removePayment(p.id)" title="Remove Payment">
+                  <button type="button" mat-icon-button color="warn" (click)="removePayment(p.id)" title="Remove Payment" style="min-width: 44px; min-height: 44px;">
                     <mat-icon>delete_outline</mat-icon>
                   </button>
                 }
@@ -115,9 +115,9 @@
               <li>
                 <div class="note-content">
                   <p>{{ n.text }}</p>
-                  <span class="note-time">{{ n.createdAt | date:'short' }}</span>
+                  <span class="note-time tabular-nums">{{ n.createdAt | date:'short' }}</span>
                 </div>
-                <button mat-icon-button color="warn" (click)="removeNote(n.id)" title="Delete Note">
+                <button type="button" mat-icon-button color="warn" (click)="removeNote(n.id)" title="Delete Note" style="min-width: 44px; min-height: 44px;">
                   <mat-icon>delete_outline</mat-icon>
                 </button>
               </li>
@@ -130,35 +130,35 @@
 
   <div class="card-actions">
     @if (reminder().status === 'pending') {
-      <button mat-stroked-button color="primary" (click)="openPayment()">
-        <mat-icon>payments</mat-icon> Add Payment
+      <button type="button" mat-stroked-button color="primary" class="action-btn" (click)="openPayment()">
+        <mat-icon>payments</mat-icon> Payment
       </button>
-      <button mat-stroked-button (click)="openReschedule()">
+      <button type="button" mat-stroked-button class="action-btn" (click)="openReschedule()">
         <mat-icon>calendar_today</mat-icon> Reschedule
       </button>
-      <button mat-stroked-button (click)="openNote()">
+      <button type="button" mat-stroked-button class="action-btn" (click)="openNote()">
         <mat-icon>note_add</mat-icon> Note
       </button>
-      <button mat-stroked-button color="accent" (click)="markDone()">
+      <button type="button" mat-stroked-button class="action-btn done-btn" (click)="markDone()">
         <mat-icon>check_circle</mat-icon> Done
       </button>
-      <button mat-button color="warn" (click)="cancel()">
+      <button type="button" mat-button class="action-btn cancel-btn" (click)="cancel()">
         <mat-icon>cancel</mat-icon> Cancel
       </button>
-      <button mat-icon-button (click)="openEdit()" title="Edit">
+      <button type="button" mat-icon-button (click)="openEdit()" title="Edit" style="min-width: 44px; min-height: 44px;">
         <mat-icon>edit</mat-icon>
       </button>
-      <button mat-icon-button color="warn" (click)="deleteReminder()" title="Delete">
+      <button type="button" mat-icon-button color="warn" (click)="deleteReminder()" title="Delete" style="min-width: 44px; min-height: 44px;">
         <mat-icon>delete</mat-icon>
       </button>
     } @else {
-      <button mat-stroked-button color="primary" (click)="reopen()">
+      <button type="button" mat-stroked-button color="primary" class="action-btn" (click)="reopen()">
         <mat-icon>restore</mat-icon> Reopen
       </button>
-      <button mat-stroked-button (click)="openNote()">
+      <button type="button" mat-stroked-button class="action-btn" (click)="openNote()">
         <mat-icon>note_add</mat-icon> Note
       </button>
-      <button mat-icon-button color="warn" (click)="deleteReminder()" title="Delete">
+      <button type="button" mat-icon-button color="warn" (click)="deleteReminder()" title="Delete" style="min-width: 44px; min-height: 44px;">
         <mat-icon>delete</mat-icon>
       </button>
     }

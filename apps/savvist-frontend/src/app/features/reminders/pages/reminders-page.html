@@ -1,42 +1,107 @@
 <div class="reminders-page-container">
-  <div class="page-header">
+  <!-- Top Toolbar / Header Row -->
+  <div class="toolbar-row">
     <div class="header-title-area">
       <h2>Reminders & Commitments</h2>
       <p class="subtitle">Track money you owe (Payables) and money owed to you (Receivables).</p>
     </div>
+
     <div class="header-actions">
-      <div class="filter-group">
-        <span class="filter-label">Filter:</span>
-        <mat-button-toggle-group [value]="selectedStatus()" (valueChange)="setStatusFilter($event)">
-          <mat-button-toggle value="all">All</mat-button-toggle>
-          <mat-button-toggle value="pending">Pending</mat-button-toggle>
-          <mat-button-toggle value="done">Done</mat-button-toggle>
-          <mat-button-toggle value="cancelled">Cancelled</mat-button-toggle>
-        </mat-button-toggle-group>
+      <!-- iOS Segmented Status Filter -->
+      <div class="filter-segmented-control" role="group" aria-label="Filter reminders by status">
+        <button
+          type="button"
+          class="filter-tab"
+          [class.active]="selectedStatus() === 'all'"
+          (click)="setStatusFilter('all')"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          class="filter-tab"
+          [class.active]="selectedStatus() === 'pending'"
+          (click)="setStatusFilter('pending')"
+        >
+          Pending
+        </button>
+        <button
+          type="button"
+          class="filter-tab"
+          [class.active]="selectedStatus() === 'done'"
+          (click)="setStatusFilter('done')"
+        >
+          Done
+        </button>
+        <button
+          type="button"
+          class="filter-tab"
+          [class.active]="selectedStatus() === 'cancelled'"
+          (click)="setStatusFilter('cancelled')"
+        >
+          Cancelled
+        </button>
       </div>
-      <button mat-flat-button color="primary" (click)="openAddDialog('payable')">
-        <mat-icon>add</mat-icon> Add Reminder
+
+      <button type="button" class="add-reminder-btn" (click)="openAddDialog('payable')">
+        <mat-icon style="font-size: 18px; width: 18px; height: 18px;">add</mat-icon>
+        <span>Add Reminder</span>
       </button>
     </div>
   </div>
 
+  @if (error()) {
+    <div class="error-banner" role="alert">
+      {{ error() }}
+    </div>
+  }
+
+  <!-- Mobile Segmented Switcher (< 1024px) -->
+  <div class="mobile-segmented-switcher" role="group" aria-label="Switch between Payables and Receivables">
+    <button
+      type="button"
+      class="switch-tab"
+      [class.active]="mobileTab() === 'payables'"
+      (click)="setMobileTab('payables')"
+    >
+      Payables ({{ filteredPayables().length }})
+    </button>
+    <button
+      type="button"
+      class="switch-tab"
+      [class.active]="mobileTab() === 'receivables'"
+      (click)="setMobileTab('receivables')"
+    >
+      Receivables ({{ filteredReceivables().length }})
+    </button>
+  </div>
+
   @if (isLoading()) {
-    <div class="loading-state">
-      <p>Loading reminders...</p>
+    <div class="columns-container">
+      <div class="column">
+        @for (s of [1, 2, 3]; track s) {
+          <div class="skeleton-card"></div>
+        }
+      </div>
+      <div class="column desktop-only">
+        @for (s of [1, 2, 3]; track s) {
+          <div class="skeleton-card"></div>
+        }
+      </div>
     </div>
   } @else {
     <div class="columns-container">
       <!-- Payables Column -->
-      <div class="column payables-column">
+      <div class="column payables-column" [class.mobile-active]="mobileTab() === 'payables'">
         <div class="column-header">
           <div class="column-title-area">
             <h3>Payables</h3>
             <span class="count-badge">{{ filteredPayables().length }}</span>
           </div>
           <div class="column-header-right">
-            <span class="column-total">Remaining: {{ totalPayableRemaining() | currency }}</span>
-            <button mat-stroked-button color="warn" class="quick-add-btn" (click)="openAddDialog('payable')">
-              <mat-icon>add</mat-icon> Add Payable
+            <span class="column-total">Remaining: <span class="tabular-nums">PHP {{ totalPayableRemaining() | number: '1.2-2' }}</span></span>
+            <button type="button" class="quick-add-btn" (click)="openAddDialog('payable')">
+              <mat-icon style="font-size: 16px; width: 16px; height: 16px;">add</mat-icon> Add Payable
             </button>
           </div>
         </div>
@@ -46,6 +111,9 @@
             <div class="empty-column">
               <mat-icon>assignment_turned_in</mat-icon>
               <p>No payables found for this filter.</p>
+              <button type="button" class="quick-add-btn empty-cta" (click)="openAddDialog('payable')">
+                <mat-icon style="font-size: 16px; width: 16px; height: 16px;">add</mat-icon> Add Payable
+              </button>
             </div>
           } @else {
             @for (reminder of filteredPayables(); track reminder.id) {
@@ -56,16 +124,16 @@
       </div>
 
       <!-- Receivables Column -->
-      <div class="column receivables-column">
+      <div class="column receivables-column" [class.mobile-active]="mobileTab() === 'receivables'">
         <div class="column-header">
           <div class="column-title-area">
             <h3>Receivables</h3>
             <span class="count-badge">{{ filteredReceivables().length }}</span>
           </div>
           <div class="column-header-right">
-            <span class="column-total">Remaining: {{ totalReceivableRemaining() | currency }}</span>
-            <button mat-stroked-button color="primary" class="quick-add-btn" (click)="openAddDialog('receivable')">
-              <mat-icon>add</mat-icon> Add Receivable
+            <span class="column-total">Remaining: <span class="tabular-nums">PHP {{ totalReceivableRemaining() | number: '1.2-2' }}</span></span>
+            <button type="button" class="quick-add-btn" (click)="openAddDialog('receivable')">
+              <mat-icon style="font-size: 16px; width: 16px; height: 16px;">add</mat-icon> Add Receivable
             </button>
           </div>
         </div>
@@ -75,6 +143,9 @@
             <div class="empty-column">
               <mat-icon>task_alt</mat-icon>
               <p>No receivables found for this filter.</p>
+              <button type="button" class="quick-add-btn empty-cta" (click)="openAddDialog('receivable')">
+                <mat-icon style="font-size: 16px; width: 16px; height: 16px;">add</mat-icon> Add Receivable
+              </button>
             </div>
           } @else {
             @for (reminder of filteredReceivables(); track reminder.id) {

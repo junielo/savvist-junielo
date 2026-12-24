@@ -11,6 +11,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatDialog } from '@angular/material/dialog';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ThemeService } from '../../../../core/services/theme.service';
 import { ApiError } from '../../../../core/http/api-error';
 import { SharedDialog } from '../../../../shared/layout/shared-dialog/shared-dialog';
 
@@ -49,6 +50,7 @@ interface RegisterFormValues {
 })
 export class RegisterPage {
   private readonly authService = inject(AuthService);
+  protected readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
 

@@ -20,15 +20,16 @@ Savvist helps one user answer: *how much money do I have, how much can I spend t
 
 | Module | What it does |
 |---|---|
-| **Shell** | Persistent layout: left sidebar (Dashboard, Chat, Expenses, Wishlist, Record Logs) and a top bar with page title, base salary (click to edit) and "+ Add Amounts". |
-| **Dashboard** | Welcome message, three stat cards (Total Fund, Actual Cash, Today's Allowance), two open-arc gauges (Health, Growth), a monthly line chart, and a divider list panel. |
-| **Add Amounts dialog** | One dialog with two views: a list of saved accounts with an input for the selected day's balance on each (today by default, past days allowed with a warning that a new balance replaces the old one), plus edit and delete, and a create/edit form for an account (name and entry type: Cash, Credit, Savings). Accounts are created once, balances are entered daily. |
-| **Base Salary dialog** | Salary input plus a "Currently unemployed" checkbox that disables the input and treats salary as zero. |
-| **Expenses** | List with name, amount, ordinal day of month, recurrence badge, edit and delete. Footer shows total per month. The add/edit dialog has month chips: none selected means monthly, any selected means month-specific. |
-| **Wishlist** | List with a pending-status icon, name, amount, inline priority dropdown (Priority, ASAP, Important, Normal, Peripheral), mark-as-bought, edit, delete. Footer shows total cost. |
-| **Chat** | Message thread (user right, assistant left), pill composer with send button, and a right panel to add, rename, delete and select conversations. |
-| **Record Logs** | Read-only table: Name, Amount, Record Type (Expense, Cash, Savings, Credit, Wishlist), Date. |
-| **Reminders** | Two-column board (Payables & Receivables) with status filters, card details (scheduled dates history, partial payments, notes), and dialogs for creating/editing, rescheduling, recording partial payments, and adding notes. Completely independent of Actual Cash or daily metrics. |
+| **Shell** | Persistent layout: desktop docked sidebar vs mobile/tablet fixed translucent frosted iOS icon-only bottom navigation bar (`< 1024px`), top bar with page title, base salary trigger, instant theme toggle (`☀/☾`), "+ Add Amounts", and logout. |
+| **Dashboard** | Welcome message, three stat cards (Total Fund, Actual Cash, Today's Allowance), two open-arc gauges (Health, Growth), a monthly line chart (instant theme-reactive), and a divider list panel. |
+| **Add Amounts dialog** | Adaptive modal (centered on desktop, iOS bottom sheet on mobile `< 640px`): list of saved accounts with balance inputs for selected day, past-date warnings, create/edit form for accounts. |
+| **Base Salary dialog** | Salary input plus unemployed checkbox inside adaptive modal / bottom sheet. |
+| **Expenses** | Unified single-column list with iOS segmented filter, summary strip, compact month labels, cycle status, edit, and `SharedDialog`-confirmed delete. Mobile bottom sheet for create/edit. |
+| **Wishlist** | Unified single-column list with iOS segmented filter, summary strip, circular purchase toggle, inline priority `aria-select`, mark bought/undo, edit, and `SharedDialog`-confirmed delete. Mobile bottom sheet for create/edit. |
+| **Chat** | Messages-inspired chat workspace with user/assistant bubbles, markdown tables, reasoning accordions, sessions sidebar/sheet, and mobile composer anchored above bottom tab bar. |
+| **Record Logs** | Framed data grid on desktop/tablet, and responsive iOS inset grouped list on mobile (`< 768px`) with type filtering and search. |
+| **Reminders** | Two-column board on desktop (Payables & Receivables) and iOS segmented switcher on mobile (`< 1024px`), status filters, history, and 4 adaptive dialogs (Create/Edit, Record Payment, Reschedule, Add Note) using `SharedDialog` for confirmations. |
+| **Authentication** | Sign In, Create Account, Forgot Password, Confirm Email, and Reset Password views styled with Savvist × iOS semantic tokens, elevated auth cards, and top-right instant theme toggle. |
 
 ## 3. Tech stack
 
@@ -40,7 +41,8 @@ Savvist helps one user answer: *how much money do I have, how much can I spend t
 | Runtime and tooling | Node 22+, Angular CLI 22, Nx 24, npm |
 | UI components | **Angular Material** (Material 3 theming) and **Angular CDK** |
 | Headless accessibility primitives | **Angular Aria** (`@angular/aria`) |
-| Styling | **Pure SCSS** (`@use` / `@forward`, design tokens as CSS custom properties). No utility CSS frameworks. |
+| Styling | **Pure SCSS** (`@use` / `@forward`, semantic CSS custom properties for Light & Dark theme templates). No utility CSS frameworks. |
+| Theming & Mobile UI | Extensible **Theme Template** architecture (`light` default, `dark`), zero-flash startup persistence, instantaneous switching across DOM and charts, frosted glass translucency, mobile bottom sheets, icon-only bottom navigation (`< 1024px`), and WCAG AA compliance. |
 | Charts | **ApexCharts** via `ng-apexcharts` |
 | Fonts and icons | Roboto and Material Symbols Outlined |
 | Testing | **Vitest** (Angular's default runner), Material component harnesses |

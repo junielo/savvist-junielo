@@ -9,6 +9,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ThemeService } from '../../../../core/services/theme.service';
 
 interface ForgotFormValues {
   email: FormControl<string>;
@@ -34,6 +35,7 @@ interface ForgotFormValues {
 })
 export class ForgotPasswordPage {
   private readonly authService = inject(AuthService);
+  protected readonly themeService = inject(ThemeService);
 
   protected readonly isLoading = signal(false);
   protected readonly isSubmitted = signal(false);

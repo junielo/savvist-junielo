@@ -43,4 +43,13 @@ describe('RemindersPage', () => {
     expect(compiled.textContent).toContain('Payables');
     expect(compiled.textContent).toContain('Receivables');
   });
+
+  it('should switch mobile tabs correctly', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const switchTabs = compiled.querySelectorAll('.switch-tab');
+    expect(switchTabs.length).toBe(2);
+    (switchTabs[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(compiled.textContent).toContain('Receivables');
+  });
 });

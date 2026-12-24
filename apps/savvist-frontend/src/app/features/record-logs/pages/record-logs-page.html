@@ -1,1 +1,87 @@
-<apex-grid class="record-grid" [columns]="columns" [data]="rows()"></apex-grid>
+<div class="record-logs-container">
+  <!-- Header -->
+  <div class="page-header">
+    <div class="header-titles">
+      <h1 class="page-title">Record Logs</h1>
+      <p class="page-subtitle">Audit trail of financial transactions and automated logs · <span class="tabular-nums">{{ filteredRows().length }} records</span></p>
+    </div>
+  </div>
+
+  <!-- Toolbar & Filters -->
+  <div class="toolbar-row">
+    <div class="filter-segmented-control" role="group" aria-label="Filter record types">
+      @for (type of recordTypes; track type) {
+        <button
+          type="button"
+          class="filter-tab"
+          [class.active]="selectedType() === type"
+          (click)="setSelectedType(type)"
+        >
+          {{ type }}
+        </button>
+      }
+    </div>
+
+    <div class="search-box">
+      <mat-icon class="search-icon">search</mat-icon>
+      <input
+        type="text"
+        class="search-input"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        placeholder="Search logs by name..."
+        aria-label="Search record logs"
+      />
+      @if (searchQuery()) {
+        <button type="button" class="clear-search-btn" (click)="searchQuery.set('')" aria-label="Clear search">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="error-banner" role="alert">
+      {{ errorMessage() }}
+    </div>
+  }
+
+  <!-- Content Section -->
+  <section class="logs-section">
+    @if (isLoading()) {
+      @for (s of [1, 2, 3, 4]; track s) {
+        <div class="skeleton-card"></div>
+      }
+    } @else {
+      @if (filteredRows().length === 0) {
+        <div class="empty-state">
+          <mat-icon class="empty-icon">history</mat-icon>
+          <span class="empty-title">No matching records found.</span>
+          <span class="empty-subtitle">Try adjusting your filters or search query.</span>
+        </div>
+      } @else {
+        <!-- Desktop / Tablet Grid (>= 768px) -->
+        <div class="desktop-grid-wrapper">
+          <apex-grid class="record-grid" [columns]="columns" [data]="filteredRows()"></apex-grid>
+        </div>
+
+        <!-- Mobile iOS Inset Card List (< 768px) -->
+        <div class="mobile-log-list">
+          @for (row of filteredRows(); track row.id) {
+            <div class="mobile-log-card">
+              <div class="log-top">
+                <span class="log-name">{{ row.name }}</span>
+                <span class="log-amount tabular-nums">PHP {{ row.amount | number: '1.2-2' }}</span>
+              </div>
+              <div class="log-meta">
+                <span class="log-type-badge">{{ row.recordType }}</span>
+                <span class="dot">·</span>
+                <span class="log-date">{{ row.date | date: 'mediumDate' }}</span>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    }
+  </section>
+</div>

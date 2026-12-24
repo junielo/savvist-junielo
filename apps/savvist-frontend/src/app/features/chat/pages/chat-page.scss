@@ -2,17 +2,18 @@
   display: block;
   height: 100%;
   overflow: hidden;
+  background-color: var(--savvist-canvas);
 }
 
 .chat-drawer-container {
   height: 100%;
-  background: #fdfdfd;
+  background-color: var(--savvist-canvas);
 }
 
 .sessions-drawer {
   width: 280px;
-  border-right: 1px solid #e0e0e0;
-  background: rgb(243, 246, 255);
+  border-right: 1px solid var(--savvist-border);
+  background-color: var(--savvist-surface-sidebar);
 }
 
 .chat-content-area {
@@ -20,7 +21,7 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background: #ffffff;
+  background-color: var(--savvist-canvas);
 }
 
 .mobile-top-bar {
@@ -28,14 +29,16 @@
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  background: #ffffff;
-  border-bottom: 1px solid #e0e0e0;
+  background-color: var(--savvist-frosted-bar);
+  backdrop-filter: var(--savvist-backdrop-blur);
+  -webkit-backdrop-filter: var(--savvist-backdrop-blur);
+  border-bottom: 1px solid var(--savvist-border);
   flex-shrink: 0;
 
   .mobile-session-title {
     font-weight: 600;
     font-size: 16px;
-    color: #333333;
+    color: var(--savvist-text-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -52,6 +55,10 @@
 
 .composer-container {
   flex-shrink: 0;
-  border-top: 1px solid #e0e0e0;
-  background: #ffffff;
+  border-top: 1px solid var(--savvist-border);
+  background-color: var(--savvist-surface);
+
+  @media (max-width: 1023px) {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 16px));
+  }
 }
