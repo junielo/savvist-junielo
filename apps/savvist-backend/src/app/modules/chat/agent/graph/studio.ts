@@ -1,14 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import 'dotenv/config';
 import { ConfigService } from '@nestjs/config';
-import { buildGraph } from './agent.graph';
+import { buildAgent } from './agent.graph';
 import { JevClient } from '../intent/classifiers/jev.client';
-import { JevIntentClassifier } from '../intent/classifiers/jev.classifier';
 import { ObservabilityService } from '../observability/observability.service';
 import { AgentModelService } from '../llm/agent-model.service';
-import { GeminiService } from '../llm/gemini.service';
-import { QueryRewriter } from '../llm/query-rewriter';
-import { SlotExtractor } from '../llm/slot-extractor';
-import { ReplyWriter } from '../llm/reply-writer';
 import { CapabilityCheckService } from '../capabilities/capability-check.service';
 import { ProductSearchService } from '../tools/product-search.service';
 import { getWrappedServiceTools } from '../tools/wrapped-services.tools';
@@ -31,20 +27,11 @@ const jev = new JevClient({
   observability,
 });
 
-const classifier = new JevIntentClassifier(jev, {
-  minConfidence: Number(process.env['INTENT_MIN_CONFIDENCE'] ?? 0.6),
-  minMargin: Number(process.env['INTENT_MIN_MARGIN'] ?? 0.15),
-});
-
-const geminiService = new GeminiService(config);
 const agentModelService = new AgentModelService(config);
-const queryRewriter = new QueryRewriter(geminiService, observability);
-const slotExtractor = new SlotExtractor(geminiService, observability);
-const replyWriter = new ReplyWriter(geminiService, observability);
 const capabilityService = new CapabilityCheckService(config, jev);
 const productSearchService = new ProductSearchService(config, observability);
 
-const agentTools = getWrappedServiceTools({
+const tools = getWrappedServiceTools({
   dashboardService: {} as any,
   expensesService: {} as any,
   wishlistService: {} as any,
@@ -60,16 +47,10 @@ const agentTools = getWrappedServiceTools({
   productSearchService,
 });
 
-export const graph = buildGraph({
-  classifier,
-  queryRewriter,
-  slotExtractor,
-  replyWriter,
+export const graph = buildAgent({
+  agentModelService,
+  tools,
   capabilityService,
   config,
   observability,
-  jevClient: jev,
-  agentModelService,
-  agentTools,
-  productSearchService,
 });

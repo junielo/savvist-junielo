@@ -1,16 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AgentService } from './agent.service';
-import { INTENT_CLASSIFIER } from './intent/intent-classifier.token';
 import { JevClient } from './intent/classifiers/jev.client';
-import { JevIntentClassifier } from './intent/classifiers/jev.classifier';
 import { mongoCheckpointerProvider, CHECKPOINTER } from './persistence/mongo-checkpointer.provider';
-import { GeminiService } from './llm/gemini.service';
-import { QueryRewriter } from './llm/query-rewriter';
-import { SlotExtractor } from './llm/slot-extractor';
-import { ReplyWriter } from './llm/reply-writer';
 import { ProductSearchService } from './tools/product-search.service';
-
 import { AgentModelService } from './llm/agent-model.service';
 import { CapabilityCheckService } from './capabilities/capability-check.service';
 import { DashboardModule } from '../../dashboard/dashboard.module';
@@ -46,7 +39,7 @@ import { MongooseUserContextProvider } from './persistence/mongoose-user-context
     // 1. Provides CHECKPOINTER
     mongoCheckpointerProvider,
 
-    // 2. Provides JevClient and INTENT_CLASSIFIER
+    // 2. Provides JevClient (used for confirmation resolution & capability policy checks)
     {
       provide: JevClient,
       inject: [ConfigService, ObservabilityService],
@@ -58,26 +51,11 @@ import { MongooseUserContextProvider } from './persistence/mongoose-user-context
         });
       },
     },
-    {
-      provide: INTENT_CLASSIFIER,
-      inject: [JevClient, ConfigService],
-      useFactory: (jev: JevClient, config: ConfigService) => {
-        return new JevIntentClassifier(jev, {
-          minConfidence: config.get<number>('INTENT_MIN_CONFIDENCE', 0.6),
-          minMargin: config.get<number>('INTENT_MIN_MARGIN', 0.15),
-        });
-      },
-    },
 
     // 3. Capabilities, LLM & Tools
     CapabilityCheckService,
-    GeminiService,
     AgentModelService,
-    QueryRewriter,
-    SlotExtractor,
-    ReplyWriter,
     ProductSearchService,
-
     MongooseUserContextProvider,
 
     // 4. The main agent service

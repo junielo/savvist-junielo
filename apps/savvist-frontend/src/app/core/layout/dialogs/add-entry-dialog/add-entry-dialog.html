@@ -1,8 +1,16 @@
 <div class="dialog-header">
-  <h2 mat-dialog-title class="dialog-title">{{ isEdit ? 'Edit Entry' : 'Add Entry' }}</h2>
+  <div class="header-text">
+    <h2 mat-dialog-title class="dialog-title">
+      {{ isEdit ? 'Edit Entry' : 'Create New Entry' }}
+    </h2>
+    <p class="dialog-subtitle">
+      {{ isEdit ? 'Update the account name' : 'Add an account to track daily balances' }}
+    </p>
+  </div>
   <button
     type="button"
     matIconButton
+    class="close-button"
     (click)="close()"
     aria-label="Close dialog"
   >
@@ -11,28 +19,66 @@
 </div>
 
 <mat-dialog-content class="dialog-content">
-  <div class="dialog-form">
+  <form class="dialog-form" (ngSubmit)="save()">
     @if (errorMessage()) {
-      <div class="error-message" role="alert">{{ errorMessage() }}</div>
+      <div class="error-message" role="alert">
+        <mat-icon class="error-icon">error_outline</mat-icon>
+        <span>{{ errorMessage() }}</span>
+      </div>
     }
-    <mat-form-field class="example-form-field">
-      <mat-label>Entry name</mat-label>
-      <input matInput type="text" [(ngModel)]="value">
-      @if (value()) {
-        <button matSuffix matIconButton aria-label="Clear" (click)="value.set('')">
-          <mat-icon>close</mat-icon>
-        </button>
-      }
-    </mat-form-field>
 
     <div class="field-container">
-      <span class="field-label">Entry Type</span>
-      <app-aria-select [options]="entryTypes" [(value)]="entryType" [disabled]="isEdit" />
+      <label class="field-label" for="entry-name-input">Account name</label>
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="entry-name-field"
+      >
+        <input
+          id="entry-name-input"
+          matInput
+          type="text"
+          name="entryName"
+          placeholder="e.g., BDO, GCash, GCredit"
+          [(ngModel)]="value"
+        />
+        @if (value()) {
+          <button
+            type="button"
+            matSuffix
+            matIconButton
+            class="clear-btn"
+            aria-label="Clear"
+            (click)="value.set('')"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+      </mat-form-field>
     </div>
-  </div>
+
+    <div class="field-container">
+      <span class="field-label">Account type</span>
+      <app-aria-select
+        [options]="entryTypes"
+        [(value)]="entryType"
+        [disabled]="isEdit"
+      />
+      @if (isEdit) {
+        <span class="field-hint">Account type cannot be changed after creation.</span>
+      }
+    </div>
+  </form>
 </mat-dialog-content>
 
 <mat-dialog-actions align="end" class="dialog-actions">
-  <button type="button" matButton class="rounded-button" (click)="close()">Cancel</button>
-  <button type="button" matButton="filled" class="rounded-button" [disabled]="isSaving() || !value().trim()" (click)="save()">Save</button>
+  <button type="button" class="dialog-btn cancel-btn" (click)="close()">Cancel</button>
+  <button
+    type="button"
+    class="dialog-btn save-btn"
+    [disabled]="isSaving() || !value().trim()"
+    (click)="save()"
+  >
+    {{ isSaving() ? 'Saving...' : 'Save' }}
+  </button>
 </mat-dialog-actions>

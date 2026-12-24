@@ -1,84 +1,219 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
-  width: min(540px, calc(100vw - 32px));
+  width: 100%;
 }
 
 .dialog-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--savvist-divider, #F1F5F9);
+  gap: 12px;
+  padding: 18px 18px 16px 24px;
+  border-bottom: 1px solid var(--savvist-divider, rgba(60, 60, 67, 0.09));
+  background-color: var(--savvist-surface, #FFFFFF);
+}
+
+.header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .dialog-title {
-  margin: 0;
+  margin: 0 !important;
+  padding: 0 !important;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
-  color: var(--savvist-text-primary, #0F172A);
+  letter-spacing: -0.015em;
+  color: var(--savvist-text-primary, #1C1C1E);
+
+  &::before {
+    display: none !important;
+  }
+}
+
+.dialog-subtitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--savvist-text-muted, #636366);
+}
+
+.close-button {
+  width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--savvist-text-muted, #636366);
+  border-radius: var(--savvist-radius-md, 10px) !important;
+  transition: background-color var(--savvist-transition), color var(--savvist-transition);
+
+  mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+  }
+
+  &:hover {
+    color: var(--savvist-text-primary, #1C1C1E);
+    background-color: var(--savvist-surface-subtle, #F5F5F9);
+  }
 }
 
 .dialog-content {
-  padding: 20px 24px;
+  padding: 20px 24px !important;
+  margin: 0 !important;
   display: flex;
   flex-direction: column;
+  background-color: var(--savvist-surface, #FFFFFF);
 }
 
 .dialog-form {
   display: flex;
   flex-direction: column;
   width: 100%;
-  gap: 16px;
-}
-
-.example-form-field {
-  width: 100%;
+  gap: 18px;
 }
 
 .field-container {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
 }
 
 .field-label {
   font-size: 13px;
-  font-weight: 500;
-  color: var(--savvist-text-secondary, #475569);
+  font-weight: 600;
+  color: var(--savvist-text-secondary, #48484A);
+}
+
+.field-hint {
+  font-size: 12px;
+  color: var(--savvist-text-muted, #636366);
+  margin-top: 2px;
+}
+
+.entry-name-field {
+  width: 100%;
+
+  @include mat.form-field-overrides(
+    (
+      container-height: 44px,
+      container-vertical-padding: 10px,
+      outlined-container-shape: 10px,
+      outlined-outline-color: var(--savvist-border-hover, rgba(60, 60, 67, 0.24)),
+      outlined-hover-outline-color: var(--savvist-primary, #0066D6),
+      outlined-focus-outline-color: var(--savvist-primary, #0066D6),
+      outlined-input-text-color: var(--savvist-text-primary, #1C1C1E),
+      outlined-input-text-placeholder-color: var(--savvist-text-disabled, #8E8E93),
+      outlined-caret-color: var(--savvist-primary, #0066D6),
+      trailing-icon-color: var(--savvist-text-muted, #636366),
+      container-text-size: 14px,
+    )
+  );
+}
+
+.clear-btn {
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--savvist-text-muted, #636366);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
 }
 
 .error-message {
-  padding: 10px 14px;
-  border-radius: var(--savvist-radius-sm, 8px);
-  background-color: var(--savvist-danger-surface, #FEF2F2);
-  border: 1px solid var(--savvist-danger-border, #FECACA);
-  color: var(--savvist-danger-text, #B91C1C);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--savvist-radius-md, 10px);
+  background-color: var(--savvist-danger-surface, #FFECEC);
+  border: 1px solid var(--savvist-danger-border, #F9BDBD);
+  color: var(--savvist-danger-text, #C92A2A);
   font-size: 13px;
-  margin-bottom: 8px;
+  line-height: 1.45;
+
+  .error-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 }
 
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  padding: 16px 24px;
-  border-top: 1px solid var(--savvist-divider, #F1F5F9);
-  margin: 0;
-  background: #FFFFFF;
+  padding: 14px 24px 16px;
+  border-top: 1px solid var(--savvist-divider, rgba(60, 60, 67, 0.09));
+  margin: 0 !important;
+  background-color: var(--savvist-surface, #FFFFFF);
 }
 
-.rounded-button {
-  border-radius: 10px !important;
-  --mat-button-corner-radius: 10px;
-  height: 40px !important;
-  padding: 0 18px !important;
-  font-size: 14px !important;
-  font-weight: 600 !important;
+.dialog-btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--savvist-radius-md, 10px);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color var(--savvist-transition),
+    border-color var(--savvist-transition),
+    color var(--savvist-transition),
+    opacity var(--savvist-transition);
 }
 
-button[matButton="filled"] {
-  background-color: var(--savvist-primary, #2563EB) !important;
-  color: #FFFFFF !important;
+.cancel-btn {
+  background: transparent;
+  border: 1px solid var(--savvist-border, rgba(60, 60, 67, 0.14));
+  color: var(--savvist-text-secondary, #48484A);
+
+  &:hover {
+    background-color: var(--savvist-surface-subtle, #F5F5F9);
+    color: var(--savvist-text-primary, #1C1C1E);
+    border-color: var(--savvist-border-hover, rgba(60, 60, 67, 0.24));
+  }
+}
+
+.save-btn {
+  background-color: var(--savvist-primary, #0066D6);
+  color: #FFFFFF;
+  border: none;
+
+  &:hover:not(:disabled) {
+    background-color: var(--savvist-primary-hover, #0055B3);
+  }
+
+  &:active:not(:disabled) {
+    background-color: var(--savvist-primary-active, #004494);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 }

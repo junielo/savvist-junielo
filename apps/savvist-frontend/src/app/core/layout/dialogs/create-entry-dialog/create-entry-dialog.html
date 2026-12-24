@@ -1,8 +1,12 @@
 <div class="dialog-header">
-  <h2 mat-dialog-title class="dialog-title">Add Entry</h2>
+  <div class="header-text">
+    <h2 mat-dialog-title class="dialog-title">Add Entry</h2>
+    <p class="dialog-subtitle">Record balances for the selected date</p>
+  </div>
   <button
     type="button"
     matIconButton
+    class="close-button"
     (click)="close()"
     aria-label="Close dialog"
   >
@@ -12,62 +16,101 @@
 
 <mat-dialog-content class="dialog-content">
   <form [formGroup]="entryForm" class="dialog-form">
-    <mat-form-field class="example-form-field centered-field">
-      <mat-label>Entry date</mat-label>
-      <input matInput [matDatepicker]="picker" formControlName="date" />
-      <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-      <mat-datepicker #picker></mat-datepicker>
-    </mat-form-field>
+    <div class="date-section">
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="date-field"
+      >
+        <mat-label>Entry date</mat-label>
+        <input matInput [matDatepicker]="picker" formControlName="date" />
+        <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+        <mat-datepicker #picker></mat-datepicker>
+      </mat-form-field>
+    </div>
 
-    @for (entry of entries(); track entry.id) {
-      <div class="entry-row">
-        <mat-form-field class="example-form-field">
-          <mat-label>{{ entry.type | titlecase }} · {{ entry.name }}</mat-label>
-          <input
-            matInput
-            type="number"
-            [readonly]="isLoadingRecords()"
-            [ngModel]="balances()[entry.id] ?? null"
-            (ngModelChange)="onBalanceInput(entry.id, $event)"
-            [ngModelOptions]="{standalone: true}"
-          />
-        </mat-form-field>
-        <button
-          type="button"
-          matIconButton
-          (click)="editEntry(entry)"
-          aria-label="Edit entry"
-          class="action-button"
-        >
-          <mat-icon style="font-size: 18px;">edit</mat-icon>
-        </button>
-        <button
-          type="button"
-          matIconButton
-          (click)="deleteEntry(entry.id)"
-          aria-label="Delete entry"
-          class="action-button"
-        >
-          <mat-icon style="font-size: 18px; color: rgb(255, 77, 77);">delete</mat-icon>
-        </button>
+    <div class="accounts-section">
+      <div class="section-header">
+        <div class="section-title-group">
+          <span class="section-label">Accounts</span>
+          <span class="count-pill tabular-nums">{{ entries().length }}</span>
+        </div>
+        @if (isLoadingRecords()) {
+          <span class="loading-indicator">Updating...</span>
+        }
       </div>
-    }
 
+      <div class="entries-list">
+        @for (entry of entries(); track entry.id) {
+          <div class="entry-row" [class.is-loading]="isLoadingRecords()">
+            <div class="entry-info">
+              <span class="entry-name" [title]="entry.name">{{ entry.name }}</span>
+              <span class="type-badge" [attr.data-type]="entry.type">
+                {{ entry.type | titlecase }}
+              </span>
+            </div>
+
+            <mat-form-field
+              appearance="outline"
+              subscriptSizing="dynamic"
+              class="balance-field"
+            >
+              <span matTextPrefix class="currency-prefix">₱</span>
+              <input
+                matInput
+                type="number"
+                placeholder="0.00"
+                [attr.aria-label]="(entry.type | titlecase) + ' ' + entry.name + ' balance'"
+                [readonly]="isLoadingRecords()"
+                [ngModel]="balances()[entry.id] ?? null"
+                (ngModelChange)="onBalanceInput(entry.id, $event)"
+                [ngModelOptions]="{ standalone: true }"
+              />
+            </mat-form-field>
+
+            <div class="entry-actions">
+              <button
+                type="button"
+                class="action-btn"
+                (click)="editEntry(entry)"
+                [attr.aria-label]="'Edit ' + entry.name"
+                title="Edit account"
+              >
+                <mat-icon>edit</mat-icon>
+              </button>
+              <button
+                type="button"
+                class="action-btn action-btn--delete"
+                (click)="deleteEntry(entry.id)"
+                [attr.aria-label]="'Delete ' + entry.name"
+                title="Delete account"
+              >
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+            </div>
+          </div>
+        } @empty {
+          <div class="empty-entries">
+            <mat-icon class="empty-icon">account_balance_wallet</mat-icon>
+            <p class="empty-text">No accounts yet</p>
+            <p class="empty-subtext">Create an account entry to start logging balances.</p>
+          </div>
+        }
+      </div>
+    </div>
   </form>
-  <div class="create-new-entry-container">
-    <a
-      role="button"
-      tabindex="0"
-      (click)="openNewEntryDialog()"
-      (keydown.enter)="openNewEntryDialog()"
-      class="create-new-entry-link"
-    >
-      Create New Entry
-    </a>
-  </div>
+
+  <button
+    type="button"
+    class="create-new-entry-btn"
+    (click)="openNewEntryDialog()"
+  >
+    <mat-icon>add</mat-icon>
+    <span>Create New Entry</span>
+  </button>
 </mat-dialog-content>
 
-<mat-dialog-actions class="dialog-actions">
-  <button type="button" matButton="filled" class="rounded-button" (click)="close()">Cancel</button>
-  <button type="button" matButton="filled" class="rounded-button" (click)="close()">Save</button>
+<mat-dialog-actions align="end" class="dialog-actions">
+  <button type="button" class="dialog-btn cancel-btn" (click)="close()">Cancel</button>
+  <button type="button" class="dialog-btn save-btn" (click)="close()">Save</button>
 </mat-dialog-actions>

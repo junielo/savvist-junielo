@@ -147,7 +147,7 @@ html {
         primary: mat.$azure-palette,
         tertiary: mat.$blue-palette,
       ),
-      typography: Roboto,
+      typography: ('Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif),
       density: 0,
     )
   );
@@ -412,10 +412,17 @@ body {
   --mdc-dialog-container-color: var(--savvist-surface, #FFFFFF);
   --mdc-dialog-subhead-color: var(--savvist-text-primary, #1C1C1E);
   --mdc-dialog-supporting-text-color: var(--savvist-text-secondary, #48484A);
+  --mat-dialog-container-shape: 20px;
+  --mat-dialog-container-color: var(--savvist-surface, #FFFFFF);
+  --mat-dialog-subhead-color: var(--savvist-text-primary, #1C1C1E);
+  --mat-dialog-subhead-font: var(--savvist-font-sans);
+  --mat-dialog-supporting-text-color: var(--savvist-text-secondary, #48484A);
+  --mat-dialog-supporting-text-font: var(--savvist-font-sans);
   
   border-radius: var(--savvist-radius-dialog, 20px) !important;
   background-color: var(--savvist-surface, #FFFFFF) !important;
   color: var(--savvist-text-primary, #1C1C1E) !important;
+  font-family: var(--savvist-font-sans) !important;
   box-shadow: var(--savvist-shadow-dialog, 0 20px 44px -12px rgba(28, 28, 30, 0.22)) !important;
   padding: 0 !important;
   overflow: hidden !important;
@@ -434,8 +441,8 @@ body {
 .shared-alert-dialog,
 .mat-mdc-dialog-container:has(app-shared-dialog) {
   .mdc-dialog__surface {
-    width: min(400px, calc(100vw - 32px)) !important;
-    max-width: 400px !important;
+    width: min(420px, calc(100vw - 32px)) !important;
+    max-width: 420px !important;
     border-radius: 20px !important;
   }
 }

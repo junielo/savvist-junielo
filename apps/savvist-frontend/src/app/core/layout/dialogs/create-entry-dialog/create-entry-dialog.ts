@@ -173,14 +173,14 @@ export class CreateEntryDialog implements OnDestroy {
   protected openNewEntryDialog(): void {
     this.dialog.open(AddEntryDialog, {
       disableClose: true,
-      width: '400px',
+      width: '440px',
     });
   }
 
   protected editEntry(entry: AccountEntryModel): void {
     this.dialog.open(AddEntryDialog, {
       disableClose: true,
-      width: '400px',
+      width: '440px',
       data: entry,
     });
   }

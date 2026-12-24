@@ -95,7 +95,7 @@
   padding: 6px;
   margin-top: 6px;
   border-radius: var(--savvist-radius-md, 10px);
-  background-color: #FFFFFF;
+  background-color: var(--savvist-surface, #FFFFFF);
   color: var(--savvist-text-primary, #0F172A);
   font-size: 14px;
   max-height: 240px;
