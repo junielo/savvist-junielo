@@ -62,7 +62,12 @@
       } @else {
         <!-- Desktop / Tablet Grid (>= 768px) -->
         <div class="desktop-grid-wrapper">
-          <apex-grid class="record-grid" [columns]="columns" [data]="filteredRows()"></apex-grid>
+          <apex-grid
+            class="record-grid"
+            [attr.theme]="isDark() ? 'dark' : null"
+            [columns]="columns"
+            [data]="filteredRows()"
+          ></apex-grid>
         </div>
 
         <!-- Mobile iOS Inset Card List (< 768px) -->

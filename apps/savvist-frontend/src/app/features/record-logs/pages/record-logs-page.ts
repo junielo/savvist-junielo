@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { ApexGrid, ColumnConfiguration } from 'apex-grid';
 import { RecordLogListItemModel, RecordType } from '../models/record-log-list-item-model';
 import { RecordLogService } from '../services/record-log.service';
+import { ThemeService } from '../../../core/services/theme.service';
 
 ApexGrid.register(); // registers <apex-grid> once, before first render
 
@@ -19,7 +20,9 @@ ApexGrid.register(); // registers <apex-grid> once, before first render
 })
 export class RecordLogsPage {
   private readonly recordLogService = inject(RecordLogService);
+  private readonly themeService = inject(ThemeService);
 
+  protected readonly isDark = computed(() => this.themeService.activeTheme() === 'dark');
   protected readonly rows = this.recordLogService.recordLogs;
   protected readonly isLoading = this.recordLogService.isLoading;
   protected readonly error = this.recordLogService.error;

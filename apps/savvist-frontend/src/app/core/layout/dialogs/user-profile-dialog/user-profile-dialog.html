@@ -12,7 +12,7 @@
 
 <mat-dialog-content class="dialog-content">
   @if (errorMessage()) {
-    <div class="error-message" role="alert" style="color: red; margin-bottom: 12px; font-size: 14px;">{{ errorMessage() }}</div>
+    <div class="error-message" role="alert">{{ errorMessage() }}</div>
   }
   <form [formGroup]="profileForm" class="profile-form">
     <!-- Full Name field -->

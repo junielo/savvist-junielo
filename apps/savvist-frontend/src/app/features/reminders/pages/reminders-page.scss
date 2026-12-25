@@ -261,27 +261,36 @@
         font-weight: 600;
         color: var(--savvist-text-secondary, #48484A);
       }
+    }
+  }
 
-      .quick-add-btn {
-        height: 36px;
-        padding: 0 12px;
-        border-radius: 10px;
-        background: transparent;
-        border: 1px solid var(--savvist-border, rgba(60, 60, 67, 0.14));
-        color: var(--savvist-text-primary, #1C1C1E);
-        font-size: 13px;
-        font-weight: 600;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        cursor: pointer;
-        transition: all 150ms ease;
+  .quick-add-btn {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: transparent;
+    border: 1px solid var(--savvist-border, rgba(60, 60, 67, 0.14));
+    color: var(--savvist-text-primary, #1C1C1E);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: all 150ms ease;
 
-        &:hover {
-          background-color: var(--savvist-surface-subtle, #F5F5F9);
-          border-color: var(--savvist-border-hover, rgba(60, 60, 67, 0.24));
-        }
-      }
+    &:hover {
+      background-color: var(--savvist-surface-hover, #F5F5F9);
+      border-color: var(--savvist-border-hover, rgba(60, 60, 67, 0.24));
+    }
+
+    mat-icon {
+      font-size: 16px;
+      width: 16px;
+      height: 16px;
+      color: currentColor;
     }
   }
 
@@ -305,7 +314,7 @@
       gap: 12px;
       text-align: center;
 
-      mat-icon {
+      > mat-icon {
         font-size: 48px;
         width: 48px;
         height: 48px;
@@ -318,7 +327,21 @@
       }
 
       .empty-cta {
-        margin-top: 8px;
+        margin-top: 4px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 10px;
+        background-color: var(--savvist-primary-soft);
+        color: var(--savvist-primary-interactive);
+        border: 1px solid var(--savvist-primary-border);
+        font-size: 14px;
+        font-weight: 600;
+
+        &:hover {
+          background-color: var(--savvist-primary-hover);
+          border-color: var(--savvist-primary-hover);
+          color: #FFFFFF;
+        }
       }
     }
   }

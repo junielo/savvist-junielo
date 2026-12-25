@@ -492,3 +492,52 @@ body {
 .cdk-overlay-backdrop.cdk-overlay-dark-backdrop {
   background: var(--savvist-backdrop, rgba(28, 28, 30, 0.42)) !important;
 }
+
+// Global ApexGrid (<apex-grid>) Theme Integration
+apex-grid {
+  --ag-font: var(--savvist-font-sans);
+  --ag-brand: var(--savvist-primary-interactive);
+  --ag-brand-strong: var(--savvist-primary-hover);
+  --ag-grid-shadow: none;
+
+  --ag-grid-bg: var(--savvist-surface);
+  --ag-surface: var(--savvist-surface);
+  --ag-surface-alt: var(--savvist-surface);
+  --ag-surface-elevated: var(--savvist-surface-subtle);
+  --ag-row-hover: var(--savvist-surface-hover);
+  --ag-hairline: var(--savvist-divider);
+  --ag-border: var(--savvist-divider);
+  --ag-header-separator: var(--savvist-border);
+  --ag-text: var(--savvist-text-primary);
+  --ag-text-body: var(--savvist-text-primary);
+  --ag-text-muted: var(--savvist-text-muted);
+  --ag-text-subtle: var(--savvist-text-disabled);
+
+  --ag-dark-grid-bg: var(--savvist-surface);
+  --ag-dark-surface: var(--savvist-surface);
+  --ag-dark-surface-alt: var(--savvist-surface);
+  --ag-dark-surface-elevated: var(--savvist-surface-subtle);
+  --ag-dark-row-hover: var(--savvist-surface-hover);
+  --ag-dark-hairline: var(--savvist-divider);
+  --ag-dark-border: var(--savvist-divider);
+  --ag-dark-header-separator: var(--savvist-border);
+  --ag-dark-text: var(--savvist-text-primary);
+  --ag-dark-text-body: var(--savvist-text-primary);
+  --ag-dark-text-muted: var(--savvist-text-muted);
+  --ag-dark-text-subtle: var(--savvist-text-disabled);
+
+  // Direct semantic hooks read by apex-grid's internal Shadow DOM rows, cells & virtualizer
+  --content-background: var(--savvist-surface);
+  --content-text-color: var(--savvist-text-primary);
+  --header-background: var(--savvist-surface-subtle);
+  --header-text-color: var(--savvist-text-secondary);
+  --header-border-color: var(--savvist-divider);
+  --header-separator-color: var(--savvist-border);
+  --row-odd-background: var(--savvist-surface);
+  --row-even-background: var(--savvist-surface);
+  --row-hover-background: var(--savvist-surface-hover);
+  --row-odd-text-color: var(--savvist-text-primary);
+  --row-even-text-color: var(--savvist-text-primary);
+  --row-hover-text-color: var(--savvist-text-primary);
+  --row-border-color: var(--savvist-divider);
+}

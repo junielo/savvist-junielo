@@ -75,6 +75,7 @@
     height: 40px;
     min-width: 40px;
     padding: 0;
+    gap: 0;
     justify-content: center;
     border-radius: var(--savvist-radius-md);
     background: transparent;
@@ -94,9 +95,13 @@
     }
 
     mat-icon {
+      margin: 0;
       font-size: 20px;
       width: 20px;
       height: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
   }
 

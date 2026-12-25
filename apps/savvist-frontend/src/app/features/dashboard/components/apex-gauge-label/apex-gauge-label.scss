@@ -18,14 +18,14 @@
       .card-title {
         font-size: 16px;
         font-weight: 600;
-        color: #0F172A;
+        color: var(--savvist-text-primary);
         letter-spacing: -0.01em;
       }
 
       .card-subtitle {
         font-size: 13px;
         font-weight: 400;
-        color: #64748B;
+        color: var(--savvist-text-muted);
       }
     }
 
@@ -60,7 +60,12 @@
     .skeleton-header {
       width: 50%;
       height: 14px;
-      background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);
+      background: linear-gradient(
+        90deg,
+        var(--savvist-surface-subtle) 25%,
+        var(--savvist-surface-secondary) 50%,
+        var(--savvist-surface-subtle) 75%
+      );
       background-size: 200% 100%;
       animation: shimmer 1.5s infinite;
       border-radius: 4px;
@@ -70,7 +75,12 @@
       width: 160px;
       height: 160px;
       border-radius: 50%;
-      background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);
+      background: linear-gradient(
+        90deg,
+        var(--savvist-surface-subtle) 25%,
+        var(--savvist-surface-secondary) 50%,
+        var(--savvist-surface-subtle) 75%
+      );
       background-size: 200% 100%;
       animation: shimmer 1.5s infinite;
     }

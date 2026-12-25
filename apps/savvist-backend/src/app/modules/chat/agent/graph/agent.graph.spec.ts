@@ -4,7 +4,7 @@ import { Command, MemorySaver } from '@langchain/langgraph';
 import { fakeModel } from '@langchain/core/testing';
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { buildAgent } from './agent.graph';
+import { buildAgent, MAX_MODEL_CALLS_PER_RUN } from './agent.graph';
 import { REPEAT_TOOL_REPLY } from '../middleware/repeat-guard.middleware';
 import { textOf } from '../utils/message-text.util';
 import type { CapabilityCheckService } from '../capabilities/capability-check.service';
@@ -266,5 +266,73 @@ describe('buildAgent (createAgent + middleware)', () => {
     );
 
     expect(boundToolsSeen[1]).toEqual(['get_balances', 'list_wishlist', 'get_profile']);
+  });
+
+  it('completes multi-step tool-calling turns without hitting LangGraph default recursionLimit of 25', async () => {
+    const researchSpy = jest.fn().mockResolvedValue(JSON.stringify({ ok: true, items: ['Yamaha FG800'] }));
+    const researchTool = tool(researchSpy, {
+      name: 'research_product',
+      description: 'Research products',
+      schema: z.object({ query: z.string() }),
+    });
+    const balanceSpy = jest.fn().mockResolvedValue(JSON.stringify({ actualCash: 50000 }));
+    const balanceTool = tool(balanceSpy, {
+      name: 'get_balances',
+      description: 'Get balances',
+      schema: z.object({}),
+    });
+
+    // 3 sequential tool rounds + final answer = 38 LangGraph supersteps (> default 25)
+    const model = fakeModel()
+      .respondWithTools([{ name: 'research_product', args: { query: 'guitar 10k-15k PH' }, id: 's1' }])
+      .respondWithTools([{ name: 'get_balances', args: {}, id: 's2' }])
+      .respondWithTools([{ name: 'research_product', args: { query: 'Yamaha FG800 price PH' }, id: 's3' }])
+      .respond(new AIMessage('Here are my guitar recommendations within your 10k-15k budget.'));
+
+    const agent = buildAgent(
+      {
+        agentModelService: { getModel: () => model } as any,
+        tools: [researchTool, balanceTool],
+      },
+      new MemorySaver(),
+    );
+
+    const result: any = await agent.invoke(
+      { messages: [new HumanMessage('can you give me a recommendation? my budget is between 10k to 15k')] },
+      { configurable: { thread_id: 'multi-step-rec', userId: 'u1' }, context: { userId: 'u1' } } as any,
+    );
+
+    expect(researchSpy).toHaveBeenCalledTimes(2);
+    expect(balanceSpy).toHaveBeenCalledTimes(1);
+    expect(result.messages.at(-1)?.content).toContain('guitar recommendations');
+  });
+
+  it('lets modelCallLimitMiddleware terminate cleanly before hitting GraphRecursionError', async () => {
+    const stepTool = tool(async ({ step }) => JSON.stringify({ step }), {
+      name: 'get_balances',
+      description: 'Get balances',
+      schema: z.object({ step: z.number() }),
+    });
+
+    const model = fakeModel();
+    for (let i = 1; i <= MAX_MODEL_CALLS_PER_RUN + 2; i++) {
+      model.respondWithTools([{ name: 'get_balances', args: { step: i }, id: `lim_${i}` }]);
+    }
+
+    const agent = buildAgent(
+      {
+        agentModelService: { getModel: () => model } as any,
+        tools: [stepTool],
+      },
+      new MemorySaver(),
+    );
+
+    const result: any = await agent.invoke(
+      { messages: [new HumanMessage('Keep checking')] },
+      { configurable: { thread_id: 'limit-clean-exit', userId: 'u1' }, context: { userId: 'u1' } } as any,
+    );
+
+    expect(model.calls).toHaveLength(MAX_MODEL_CALLS_PER_RUN);
+    expect(textOf(result.messages.at(-1))).toContain('Model call limits exceeded');
   });
 });

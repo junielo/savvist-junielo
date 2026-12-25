@@ -191,6 +191,33 @@
 .record-grid {
   height: 500px;
   width: 100%;
+  --ag-font: var(--savvist-font-sans);
+  --ag-brand: var(--savvist-primary-interactive);
+  --ag-grid-shadow: none;
+
+  /* Light theme tokens */
+  --ag-grid-bg: var(--savvist-surface);
+  --ag-surface: var(--savvist-surface);
+  --ag-surface-elevated: var(--savvist-surface-subtle);
+  --ag-hairline: var(--savvist-divider);
+  --ag-border: var(--savvist-divider);
+  --ag-header-separator: var(--savvist-border);
+  --ag-text: var(--savvist-text-primary);
+  --ag-text-body: var(--savvist-text-primary);
+  --ag-text-muted: var(--savvist-text-muted);
+  --ag-text-subtle: var(--savvist-text-disabled);
+
+  /* Dark theme tokens (used when theme="dark" is set) */
+  --ag-dark-grid-bg: var(--savvist-surface);
+  --ag-dark-surface: var(--savvist-surface);
+  --ag-dark-surface-elevated: var(--savvist-surface-subtle);
+  --ag-dark-hairline: var(--savvist-divider);
+  --ag-dark-border: var(--savvist-divider);
+  --ag-dark-header-separator: var(--savvist-border);
+  --ag-dark-text: var(--savvist-text-primary);
+  --ag-dark-text-body: var(--savvist-text-primary);
+  --ag-dark-text-muted: var(--savvist-text-muted);
+  --ag-dark-text-subtle: var(--savvist-text-disabled);
 }
 
 .mobile-log-list {

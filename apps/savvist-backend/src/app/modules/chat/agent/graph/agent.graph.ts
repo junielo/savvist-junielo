@@ -25,6 +25,15 @@ import type { UserContextProvider } from './turn-context';
 
 export const MAX_MODEL_CALLS_PER_RUN = 8;
 export const MAX_RESEARCH_CALLS_PER_RUN = 4;
+/**
+ * LangGraph counts each middleware hook node (before_agent, before_model,
+ * model_request, after_model, tools, after_agent) as a separate superstep.
+ * With this middleware stack, each model -> tools round takes 9 supersteps
+ * (so LangGraph's default recursionLimit of 25 trips after just 2 tool rounds).
+ * Set a ceiling comfortably above MAX_MODEL_CALLS_PER_RUN (~77 steps worst case)
+ * so modelCallLimitMiddleware handles turn limits cleanly.
+ */
+export const AGENT_RECURSION_LIMIT = 100;
 
 export interface AgentDeps {
   agentModelService: AgentModelService;
@@ -47,6 +56,11 @@ export interface AgentDeps {
 export function buildAgent(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) {
   const model = deps.agentModelService.getModel();
   const { config, observability } = deps;
+  const configuredLimit = Number(config?.get('AGENT_RECURSION_LIMIT'));
+  const recursionLimit =
+    Number.isFinite(configuredLimit) && configuredLimit > 0
+      ? configuredLimit
+      : AGENT_RECURSION_LIMIT;
 
   return createAgent({
     model,
@@ -80,7 +94,7 @@ export function buildAgent(deps: AgentDeps, checkpointer?: BaseCheckpointSaver) 
       writePolicyMiddleware(deps.capabilityService, observability),
       repeatGuardMiddleware(observability),
     ],
-  });
+  }).withConfig({ recursionLimit });
 }
 
 export type SavvistAgent = ReturnType<typeof buildAgent>;

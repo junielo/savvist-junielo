@@ -7,14 +7,15 @@
   align-items: center;
   justify-content: space-between;
   padding: 20px 24px 16px;
-  border-bottom: 1px solid #F1F5F9;
+  border-bottom: 1px solid var(--savvist-divider, rgba(60, 60, 67, 0.09));
+  background-color: var(--savvist-surface, #FFFFFF);
 }
 
 .dialog-title {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-  color: #0F172A;
+  color: var(--savvist-text-primary, #1C1C1E);
   line-height: 1.3;
 }
 
@@ -22,13 +23,14 @@
   padding: 20px 24px !important;
   display: flex;
   flex-direction: column;
+  background-color: var(--savvist-surface, #FFFFFF);
 }
 
 .error-message {
-  background-color: #FEF2F2;
-  border: 1px solid #FECACA;
-  color: #B91C1C;
-  border-radius: 10px;
+  background-color: var(--savvist-danger-surface, #FFECEC);
+  border: 1px solid var(--savvist-danger-border, #F9BDBD);
+  color: var(--savvist-danger-text, #C92A2A);
+  border-radius: var(--savvist-radius-md, 10px);
   padding: 10px 14px;
   margin-bottom: 16px;
   font-size: 14px;
@@ -79,12 +81,12 @@
 .chips-label {
   font-size: 13px;
   font-weight: 600;
-  color: #0F172A;
+  color: var(--savvist-text-primary, #1C1C1E);
 }
 
 .chips-caption {
   font-size: 12px;
-  color: #64748B;
+  color: var(--savvist-text-muted, #636366);
   margin-bottom: 4px;
 }
 
@@ -105,18 +107,20 @@
   justify-content: flex-end;
   gap: 10px;
   padding: 16px 24px;
-  border-top: 1px solid #F1F5F9;
+  border-top: 1px solid var(--savvist-divider, rgba(60, 60, 67, 0.09));
+  background-color: var(--savvist-surface, #FFFFFF);
   margin: 0 !important;
 }
 
 .dialog-btn {
   height: 40px;
   padding: 0 18px;
-  border-radius: 10px;
+  border-radius: var(--savvist-radius-md, 10px);
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 150ms ease;
+  transition: all var(--savvist-transition, 150ms ease);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -124,27 +128,27 @@
 
 .cancel-btn {
   background: transparent;
-  border: 1px solid #E2E8F0;
-  color: #475569;
+  border: 1px solid var(--savvist-border, rgba(60, 60, 67, 0.14));
+  color: var(--savvist-text-secondary, #48484A);
 
   &:hover {
-    background-color: #F8FAFC;
-    color: #0F172A;
-    border-color: #CBD5E1;
+    background-color: var(--savvist-surface-hover, #F5F5F9);
+    color: var(--savvist-text-primary, #1C1C1E);
+    border-color: var(--savvist-border-hover, rgba(60, 60, 67, 0.24));
   }
 }
 
 .save-btn {
-  background-color: #2563EB;
+  background-color: var(--savvist-primary, #0066D6);
   color: #FFFFFF;
   border: none;
 
   &:hover {
-    background-color: #1D4ED8;
+    background-color: var(--savvist-primary-hover, #0055B3);
   }
 
   &:disabled {
-    background-color: #94A3B8;
+    background-color: var(--savvist-text-disabled, #8E8E93);
     cursor: not-allowed;
   }
 }
