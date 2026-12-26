@@ -581,14 +581,19 @@ Terms used in the formulas (section 12, Q1, plus the answers recorded in revisio
 - `cash`, `savings`, `credit`: the sum of the latest balances, as of that day, of the non-archived accounts of that type. An account not entered that day uses its most recent earlier balance. A credit balance is the amount owed.
 - `expenses` (E): the monthly-equivalent total of all expenses. If an expense has no months selected (`months` is empty) or all 12 months selected, it counts as its `amount` only, with no multiplication or division. Otherwise it counts `amount * m / 12`, where `m` is the number of selected months (`months.length`). Example: a 2-month expense counts 2/12 of its amount. Round to two decimal places after summing. This is not the Expenses page footer, which sums only the expenses that fall in the selected month.
 - `B`: `users.baseSalary`. `N = B - B * 0.15` (net income). The 0.15 is the combined deductions: income tax, SSS, PhilHealth and Pag-IBIG.
-- `Y = (N / 2) * 0.2`: the amount to set aside each cutoff. The 0.2 is the share of net income the user should save each month.
+- `Y = (N / 2) * 0.2`: the amount to set aside each cutoff (used by the assistant safe-to-spend rules in section 7.1). The 0.2 is the share of net income the user should save each month.
 - The `3` in the Health formula is the savings target: 3 times the base salary kept in the user's accounts.
 - The 0.15, 0.2 and 3 are fixed constants for now, not user settings. Name them in code.
-- Two paydays per month are assumed (`N / 2`). One-payday users are not supported for now.
+- Two paydays per month are assumed (`N / 2`) for the assistant safe-to-spend rules in section 7.1.
 - `C`: the total of `credit`. `R = N - (E + C)` (remaining income).
-- `daysUntilNextPayday`: the paydays of a month are `salaryDay1` and `salaryDay2`, and a payday later than the month's last day moves to the last day (day 30 becomes Feb 28 or 29). Count from today to the next payday **strictly after today**, in the user's time zone. If today is a payday, the next one is the following payday. The result is always at least 1, so there is no division by zero, and on a payday the allowance covers the whole period until the next payday. Example with paydays 15 and 30: on the 15th it is 15, on the 29th it is 1, and on Oct 30 it is 16 (to Nov 15). If a payday is missing, the allowance is 0.
+- `daysUntilNextPayday`: the paydays of a month are `salaryDay1` and `salaryDay2`, and a payday later than the month's last day moves to the last day (day 30 becomes Feb 28 or 29). Count from today to the next payday **strictly after today**, in the user's time zone. Used by the assistant safe-to-spend rules in section 7.1 (minimum 1).
+- **Today's Allowance (behavior-based):** derived on read from the user's historical `dailyMetrics.actualCash` snapshots (up to the latest 730 rows `<= effectiveDay`, with `effectiveDay` resolved in `users.timeZone`). Does **not** depend on `baseSalary`, `isUnemployed`, or paydays; any user with latest `actualCash > 0` gets an allowance.
+  1. **Derive daily spends (strictly before today, `day < effectiveDay`):** sort past `dailyMetrics` ascending and compute `delta = prev.actualCash - curr.actualCash` between each consecutive logged row (carrying forward across unlogged gaps and assigning the drop to `curr.day`). Filter out `delta <= 0` (zero-spend days and inflow/income days).
+  2. **Cold-start pooling & rolling window:** if the target weekday has fewer than 8 positive spend entries (`minWeekdayEntries = 8`), pool all positive spends across all weekdays; otherwise use only the target weekday's spends. Keep only the most recent 52 entries (`maxHistory = 52`). If 0 entries, baseline is 0; if 1 entry, baseline is that entry.
+  3. **Dynamic cap & weighted blend:** compute `IQR_eff = max(Q3 - Q1, 0.1 * median, 20)` and `Cap = median + 2.0 * IQR_eff`, then cap each spend `n'_i = min(n_i, Cap)` in chronological order. Compute closeness radius `h = max((Q'_3 - Q'_1) / 2, 10)`, Gaussian density score `d_i = sum_j exp(-(n'_i - n'_j)^2 / (2 * h^2))`, and linear recency score `r_i = 1 - 0.2 * (position_i / (N - 1))` (newest = 0, oldest = N - 1). Blend `Baseline = 0.8 * C + 0.2 * R` where `C = sum(d_i * n'_i) / sum(d_i)` and `R = sum(r_i * n'_i) / sum(r_i)`.
+  4. **Same-day spend deduction & `actualCash` ceiling:** if the user has already logged a balance for `effectiveDay`, subtract `spentToday = max(0, prevActualCash - todayActualCash)` from `Baseline` (floored at 0). Finally, cap at the latest `actualCash` (`min(remaining, latestActualCash)`) and round to 2 decimal places.
 - `currTtlFund`: the Total Fund (F) of the day being computed. `prevTtlFund`: the Total Fund on the first day of the month that contains the date 90 days before today. Example: today is Oct 26, 90 days earlier is Jul 28, so use the `dailyMetrics` row for Jul 1, or the latest earlier row if Jul 1 has none. If no earlier row exists (history is shorter than that), use the oldest available row. **The 90 days are counted back from the day being computed (the saved day), not from the real date. A back-dated save uses the baseline for its own day.**
-- **Clamp rules:** every computed value (F, A, Allowance, Health, Growth) is floored at 0 (`max(0, value)`). Health and Growth are also capped at 1 (100%) for the gauges. When a formula cannot be computed (`B = 0`, `N = 0`, `prevTtlFund = 0`, or a missing payday), the result is 0. Only final values are clamped. Intermediate terms such as `R` stay unclamped.
+- **Clamp rules:** every computed value (F, A, Allowance, Health, Growth) is floored at 0 (`max(0, value)`). Health and Growth are also capped at 1 (100%) for the gauges, and Allowance is capped at the latest `actualCash`. When a formula cannot be computed (`B = 0`, `N = 0`, `prevTtlFund = 0`, or no positive spending history / `actualCash <= 0`), the result is 0. Only final values are clamped. Intermediate terms such as `R` stay unclamped.
 - Keep each formula as one pure function so it can change without a migration.
 
 | UI value | How to derive |
@@ -596,7 +601,7 @@ Terms used in the formulas (section 12, Q1, plus the answers recorded in revisio
 | Current balance of an account | Latest `entryRecords` for that account |
 | Total Fund (F) | Saved in `dailyMetrics`. `F = max(0, cash + savings - credit - expenses)` |
 | Actual Cash (A) | Saved in `dailyMetrics`. `A = max(0, cash - credit - expenses)` |
-| Today's Allowance | Derived on read, not saved. `max(0, (min(N / 2, A) - Y) / daysUntilNextPayday)`, using the latest saved A |
+| Today's Allowance | Derived on read, not saved. Behavior-based 80% usual (Gaussian density) + 20% recent blend over IQR-capped historical `actualCash` drops (`day < effectiveDay`), minus `spentToday` if logged today, capped at `latestActualCash` |
 | Health gauge | Saved in `dailyMetrics`. `min(1, max(0, ((F / (B * 3)) + (R / N)) / 2))` |
 | Growth gauge | Saved in `dailyMetrics`. `min(1, max(0, (currTtlFund - prevTtlFund) / prevTtlFund))` |
 | Expenses footer total | `$match` on `userId` and (`months` empty or `months` contains the month), then `$sum` of `amount` |
@@ -713,8 +718,10 @@ Seed the development database so the frontend and backend show the same data:
    Let N = B - B * 0.15 = Net Income
 
    Today's Allowance:
-   Let Y = (N / 2) * 0.2 = The money needs to set aside per cutoff
-   Allowance = (min(N / 2, A) - Y) / daysUntilNextPayday
+   Derived from historical dailyMetrics.actualCash drops (day < today; delta <= 0 filtered out; gaps assigned to curr.day; cold-start all-weekday pooling below 8 weekday entries; rolling 52-entry window):
+   IQR_eff = max(Q3 - Q1, 0.1 * Median, 20), Cap = Median + 2 * IQR_eff, n'_i = min(n_i, Cap)
+   h = max((Q'_3 - Q'_1) / 2, 10), Baseline = 0.8 * usual(d_i) + 0.2 * recent(r_i)
+   Allowance = min(max(0, Baseline - spentToday), latestActualCash)  (0 if latestActualCash <= 0)
 
    Health:
    Let E = Total Expenses

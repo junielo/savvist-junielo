@@ -30,7 +30,7 @@
     </button>
   } @else {
     <button type="button" matButton="filled" class="rounded-button confirm-btn" [class.btn-error]="resolvedType() === 'error'" (click)="onConfirm()">
-      OK
+      {{ data?.confirmText || 'OK' }}
     </button>
   }
 </mat-dialog-actions>

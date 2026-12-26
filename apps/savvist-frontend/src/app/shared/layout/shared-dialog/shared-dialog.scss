@@ -15,7 +15,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 16px 16px 24px;
+  padding: 16px 16px 16px 24px;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--savvist-divider, rgba(60, 60, 67, 0.09));
   background-color: var(--savvist-surface, #FFFFFF);
 }
@@ -75,8 +76,9 @@
 }
 
 .dialog-content.mat-mdc-dialog-content {
-  padding: 20px 24px;
-  margin: 0;
+  padding: 20px 24px !important;
+  margin: 0 !important;
+  box-sizing: border-box;
   background-color: var(--savvist-surface, #FFFFFF);
   font-family: var(--savvist-font-sans);
 }
@@ -97,10 +99,11 @@
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
-  padding: 14px 24px;
+  padding: 14px 24px !important;
   min-height: 0;
+  box-sizing: border-box;
   border-top: 1px solid var(--savvist-divider, rgba(60, 60, 67, 0.09));
-  margin: 0;
+  margin: 0 !important;
   background-color: var(--savvist-surface, #FFFFFF);
 
   .mat-mdc-button-base + .mat-mdc-button-base {

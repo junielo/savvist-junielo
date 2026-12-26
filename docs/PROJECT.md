@@ -10,7 +10,7 @@ Savvist helps users answer: *how much money do I have, how much can I spend toda
 
 - Sign up and sign in securely with **email verification and password reset**.
 - Save money sources once as **account entries** (for example BDO, BPI, GCash), then record each account's **balance every day** as **entry records**.
-- Track a **base salary** and paydays that feed daily allowance, health, and growth calculations.
+- Track a **base salary** and paydays that feed health, growth, and assistant safe-to-spend calculations.
 - Track **expenses** that repeat every month or apply only to chosen months, and mark bills as paid.
 - Track a **wishlist** of purchases ranked by priority (optionally grouped into project/bundle contexts), and mark items as bought.
 - Track **reminders** for personal payables and receivables with reschedule history, partial payments, and notes.

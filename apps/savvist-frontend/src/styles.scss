@@ -434,22 +434,31 @@ body {
     border: 1px solid var(--savvist-border, rgba(60, 60, 67, 0.14)) !important;
     box-shadow: var(--savvist-shadow-dialog) !important;
     overflow: hidden !important;
+    box-sizing: border-box !important;
   }
 }
 
 // SharedDialog / Alert Modals always centered with iOS alert styling on all viewports
+.cdk-overlay-pane:has(app-shared-dialog) {
+  width: min(420px, calc(100vw - 32px)) !important;
+  max-width: min(420px, calc(100vw - 32px)) !important;
+}
+
 .shared-alert-dialog,
 .mat-mdc-dialog-container:has(app-shared-dialog) {
+  width: 100% !important;
+  max-width: 100% !important;
+
   .mdc-dialog__surface {
-    width: min(420px, calc(100vw - 32px)) !important;
-    max-width: 420px !important;
+    width: 100% !important;
+    max-width: 100% !important;
     border-radius: 20px !important;
   }
 }
 
 // Mobile Bottom Sheets (< 640px) for form dialogs
 @media (max-width: 639.98px) {
-  .cdk-overlay-pane:not(.shared-alert-dialog-pane) {
+  .cdk-overlay-pane:not(.shared-alert-dialog-pane):not(:has(app-shared-dialog)) {
     position: fixed !important;
     bottom: 0 !important;
     left: 0 !important;

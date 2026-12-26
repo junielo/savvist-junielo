@@ -5,7 +5,7 @@ import { ExpensesService } from '../../../../expenses/expenses.service';
 import { UsersService } from '../../../../users/users.service';
 import { ObservabilityService } from '../../observability/observability.service';
 import { JevClient } from '../../intent/classifiers/jev.client';
-import { computeExpenseDueDateInfo, computeNextDueDate, formatOrdinal, subDays } from '../date-utils';
+import { computeExpenseDueDateInfo, computeNextDueDate, formatOrdinal, subDays, isValidTimeZone, todayIn } from '../date-utils';
 import { ExpenseRow, ExpenseDueQuery, filterAndSortExpensesByDueDate } from '../data-tools';
 import type { Expense } from '../../../../expenses/schemas/expense.schema';
 import {
@@ -136,18 +136,19 @@ export async function listExpensesByDueDateHelper(
   usersService: UsersService,
 ): Promise<ExpenseRow[]> {
   const userObjectId = new Types.ObjectId(query.userId);
-  const [all] = await Promise.all([
+  const [all, user] = await Promise.all([
     expensesService.findAll(userObjectId),
     usersService.findById(userObjectId).catch(() => null),
   ]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const tz = user?.timeZone && isValidTimeZone(user.timeZone) ? user.timeZone : 'Asia/Manila';
+  const today = todayIn(tz, new Date());
 
   const rows: ExpenseRow[] = all.map((exp: any) => ({
     id: String(exp._id),
     name: exp.name,
     amount: exp.amount,
-    dueDate: computeNextDueDate(exp.dayOfMonth, exp.months, today),
+    dueDate: computeNextDueDate(exp.dayOfMonth, exp.months, tz),
   }));
 
   return filterAndSortExpensesByDueDate(rows, {
@@ -168,19 +169,20 @@ export async function getExpenseByIdHelper(
   try {
     const userObjectId = new Types.ObjectId(userId);
     const expenseObjectId = new Types.ObjectId(id);
-    const [exp] = await Promise.all([
+    const [exp, user] = await Promise.all([
       expensesService.findOne(userObjectId, expenseObjectId),
       usersService.findById(userObjectId).catch(() => null),
     ]);
     if (!exp) return null;
 
-    const today = new Date().toISOString().slice(0, 10);
+    const tz = user?.timeZone && isValidTimeZone(user.timeZone) ? user.timeZone : 'Asia/Manila';
+    const today = todayIn(tz, new Date());
 
     return {
       id: String((exp as any)._id ?? id),
       name: exp.name,
       amount: exp.amount,
-      dueDate: computeNextDueDate(exp.dayOfMonth, exp.months, today),
+      dueDate: computeNextDueDate(exp.dayOfMonth, exp.months, tz),
     };
   } catch {
     return null;

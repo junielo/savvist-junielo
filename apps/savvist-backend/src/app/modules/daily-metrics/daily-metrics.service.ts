@@ -10,7 +10,10 @@ import { calculateActualCash } from './calculations/actual-cash';
 import { calculateTotalFund } from './calculations/total-fund';
 import { calculateHealth } from './calculations/health';
 import { calculateGrowth } from './calculations/growth';
-import { calculateTodaysAllowance } from './calculations/todays-allowance';
+import {
+  calculateTodaysAllowance,
+  getLocalDateString,
+} from './calculations/todays-allowance';
 
 @Injectable()
 export class DailyMetricsService {
@@ -139,25 +142,23 @@ export class DailyMetricsService {
     userId: Types.ObjectId,
     day?: string,
   ): Promise<{ allowance: number; day: string }> {
-    const effectiveDay = day || new Date().toISOString().slice(0, 10);
     const user = await this.userModel.findById(userId).lean();
-    if (!user || user.isUnemployed || !user.baseSalary || user.baseSalary <= 0) {
+    const effectiveDay = day || getLocalDateString(user?.timeZone);
+
+    if (!user) {
       return { allowance: 0, day: effectiveDay };
     }
 
-    const latestMetric = await this.dailyMetricModel
-      .findOne({ userId, day: { $lte: effectiveDay } })
+    const metrics = await this.dailyMetricModel
+      .find(
+        { userId, day: { $lte: effectiveDay } },
+        { day: 1, actualCash: 1, _id: 0 },
+      )
       .sort({ day: -1 })
+      .limit(730)
       .lean();
 
-    const actualCash = latestMetric?.actualCash || 0;
-    const allowance = calculateTodaysAllowance(
-      user.baseSalary,
-      actualCash,
-      user.salaryDay1,
-      user.salaryDay2,
-      effectiveDay,
-    );
+    const allowance = calculateTodaysAllowance(metrics, effectiveDay);
 
     return { allowance, day: effectiveDay };
   }

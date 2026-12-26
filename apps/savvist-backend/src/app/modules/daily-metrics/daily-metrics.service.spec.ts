@@ -111,19 +111,39 @@ describe('DailyMetricsService', () => {
   });
 
   describe('getTodaysAllowance', () => {
-    it('should compute today allowance correctly', async () => {
+    it('should compute today allowance from historical dailyMetrics even for unemployed users with actualCash > 0', async () => {
       mockUserModel.findById.mockReturnValue({
-        lean: jest.fn().mockResolvedValue({ baseSalary: 30000, salaryDay1: 15, salaryDay2: 30 }),
+        lean: jest.fn().mockResolvedValue({
+          baseSalary: 0,
+          isUnemployed: true,
+          timeZone: 'Asia/Manila',
+        }),
       });
 
-      const mockMetricQuery = {
+      const mockMetricsQuery = {
         sort: jest.fn().mockReturnThis(),
-        lean: jest.fn().mockResolvedValue({ actualCash: 20000 }),
+        limit: jest.fn().mockReturnThis(),
+        lean: jest.fn().mockResolvedValue([
+          { day: '2026-10-05', actualCash: 3980 }, // spent 120 today
+          { day: '2026-10-04', actualCash: 4100 }, // spent 300
+          { day: '2026-10-03', actualCash: 4400 }, // spent 300
+          { day: '2026-10-02', actualCash: 4700 }, // spent 300
+          { day: '2026-10-01', actualCash: 5000 },
+        ]),
       };
-      mockDailyMetricModel.findOne.mockReturnValue(mockMetricQuery);
+      mockDailyMetricModel.find.mockReturnValue(mockMetricsQuery);
 
       const result = await service.getTodaysAllowance(userId, '2026-10-05');
-      expect(result).toEqual({ allowance: 1020, day: '2026-10-05' });
+      expect(result).toEqual({ allowance: 180, day: '2026-10-05' });
+    });
+
+    it('should return 0 if user is not found', async () => {
+      mockUserModel.findById.mockReturnValue({
+        lean: jest.fn().mockResolvedValue(null),
+      });
+
+      const result = await service.getTodaysAllowance(userId, '2026-10-05');
+      expect(result).toEqual({ allowance: 0, day: '2026-10-05' });
     });
   });
 });

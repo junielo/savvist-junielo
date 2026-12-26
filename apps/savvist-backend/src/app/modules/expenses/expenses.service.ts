@@ -319,7 +319,7 @@ export class ExpensesService {
 
     for (const expense of expenses) {
       // Step 3: Incoming check
-      const nextDueDate = computeNextDueDate(expense.dayOfMonth, expense.months, today);
+      const nextDueDate = computeNextDueDate(expense.dayOfMonth, expense.months, tz);
       if (nextDueDate) {
         const incomingWindowStart = subDays(nextDueDate, 7);
         if (today >= incomingWindowStart && today <= nextDueDate) {
@@ -335,7 +335,7 @@ export class ExpensesService {
       }
 
       // Step 4: Paid check (check recordLogs table in previous due date window)
-      const previousDueDate = computePreviousDueDate(expense.dayOfMonth, expense.months, today);
+      const previousDueDate = computePreviousDueDate(expense.dayOfMonth, expense.months, tz);
       if (previousDueDate) {
         const pastDueWindowStart = subDays(previousDueDate, 7);
         const logInWindow = await this.recordLogModel.findOne({
